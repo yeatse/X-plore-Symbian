@@ -55,7 +55,12 @@ void C_mode_configuration::InitLayout(){
    if(app.IsWideScreen()){
       max_textbox_width = Min(max_textbox_width, app.fdb.letter_size_x*30);
    }
-   SetSelection(selection);
+   if(text_editor){
+                              //keep the editor, replacing it would close its on-screen keyboard
+      EnsureVisible();
+      PositionTextEditor();
+   }else
+      SetSelection(selection);
 }
 
 //----------------------------

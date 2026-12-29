@@ -9,6 +9,9 @@
 #include <CommDb.h>
 #include <EikEnv.h>
 #include <SecureSocket.h>
+#ifdef XPLORE_BELLE
+#include <ssl_internal.h>
+#endif
 #include <Hal.h>
 #include <EikEnv.h>
 
@@ -20,7 +23,7 @@
 #include <CommDbConnPref.h>
 #include <es_enum.h>
 
-#if (defined S60 && defined __SYMBIAN_3RD__) && !defined _DEBUG
+#if (defined S60 && defined __SYMBIAN_3RD__) && !defined _DEBUG && !defined XPLORE_BELLE
 #define USE_DESTINATIONS
 #endif
 
@@ -932,7 +935,11 @@ public:
             scheduler_initiate->iStatus = KRequestPending;
 
 #ifdef __SYMBIAN_3RD__
-            con->con_prefs.SetBearerSet(ECommDbBearerWcdma | ECommDbBearerCSD | ECommDbBearerCdma2000 | ECommDbBearerWLAN | ECommDbBearerLAN | ECommDbBearerVirtual);
+            con->con_prefs.SetBearerSet(ECommDbBearerWcdma | ECommDbBearerCSD
+#ifndef XPLORE_BELLE
+               | ECommDbBearerCdma2000
+#endif
+               | ECommDbBearerWLAN | ECommDbBearerLAN | ECommDbBearerVirtual);
 #endif
             con->con_prefs.SetDirection(ECommDbConnectionDirectionOutgoing);
 
@@ -1356,7 +1363,10 @@ void C_internet_connection::EnumAccessPoints(C_vector<S_access_point> &aps, C_ap
 #else
    CCommsDbTableView *db_view = cdb->OpenIAPTableViewMatchingBearerSetLC(KCommDbBearerWcdma | KCommDbBearerCSD
 #if defined S60 || defined __SYMBIAN_3RD__
-      | KCommDbBearerCdma2000 | KCommDbBearerVirtual// | KCommDbBearerLAN //| KCommDbBearerPAN
+#ifndef XPLORE_BELLE
+      | KCommDbBearerCdma2000
+#endif
+      | KCommDbBearerVirtual// | KCommDbBearerLAN //| KCommDbBearerPAN
 #endif
 #ifdef __SYMBIAN_3RD__
       | KCommDbBearerWLAN

@@ -1,0 +1,5 @@
+TARGET       xplsmb.lib
+TARGETTYPE   lib
+ALWAYS_BUILD_AS_ARM
+SYSTEMINCLUDE \epoc32\include\platform
+#include "..\S60v3\xplsmb.mmh"

@@ -1,0 +1,16 @@
+#{"X-plore"},(0xa000b86e),1,66,1
+%{"Lonely Cat Games"}
+:"Lonely Cat Games"
+; Symbian^3, Anna and Belle
+[0x20022E6D], 0, 0, 0, {"Series60ProductID"}
+
+;----------------------------
+
+"Xplore.exe"         - "!:\sys\bin\Xplore.exe"
+"Xplore.rsc"       - "!:\resource\apps\Xplore.rsc"
+"Xplore_reg.rsc"   - "!:\private\10003a3f\import\apps\Xplore_reg.rsc"
+"Xplore.mif"            - "!:\resource\apps\Xplore.mif"
+
+"Data.dta"            - "!:\private\a000b86e\Explorer\Data.dta"
+
+"..\..\LcgApps\res\Explorer\License.txt"                - "!:\private\a000b86e\Explorer\License.txt"

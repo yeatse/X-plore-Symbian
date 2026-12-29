@@ -15,6 +15,9 @@
 #elif defined S60
 #include <AknView.h>
 #include <AknViewAppUi.h>
+#ifdef XPLORE_BELLE
+#include <AknsConstants.h>
+#endif
 #include <AknApp.h>
 #include <EikBtGpc.h>
 #ifdef __SYMBIAN_3RD__
@@ -827,6 +830,16 @@ class C_eik_application: public CAPPLICATION{
             if(want_quit)
                DestroyAppAndExit();
          }
+
+#ifdef XPLORE_BELLE
+      //----------------------------
+      // Avkon sends skin changes to stacked controls, but split view and layout changes only to AppUi.
+         virtual void HandleResourceChangeL(TInt type){
+            CAPPUI::HandleResourceChangeL(type);
+            if(type!=KAknsMessageSkinChange && app_base && app_base->GetIGraph())
+               app_base->GetIGraph()->GetCoeControl()->HandleResourceChange(type);
+         }
+#endif
 
       //----------------------------
       // From CEikAppUi, takes care of command handling.

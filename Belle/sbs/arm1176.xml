@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!-- SBS ignores OPTION GCCE in MMP files, and its own armv6 variant means ARMv6T2, which ARM1176 lacks. -->
+<build xmlns="http://symbian.com/xml/build" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://symbian.com/xml/build ../../schema/build/2_0.xsd">
+	<var name="arm1176">
+		<set name="CC.ARMV5" value="-march=armv6 -mtune=arm1176jzf-s -fno-strict-aliasing"/>
+		<set name="CC.SOFTVFP_MAYBE_VFPV2" value="softfp -mfpu=vfp"/>
+	</var>
+</build>

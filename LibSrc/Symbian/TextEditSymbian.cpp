@@ -12,6 +12,9 @@
 #define __FEPBASE_H__
 #include <Eikappui.h>
 #include <EikEdwin.h>
+#ifdef XPLORE_BELLE
+#include <txtclipboard.h>
+#endif
 #include <CoeCntrl.h>
 
 //----------------------------
@@ -694,6 +697,9 @@ class C_text_editor_Symbian: public C_text_editor_common,
       h = fd.line_spacing;
       a = fd.line_spacing - fd.cell_size_y;
       bl.iY = rc.y + h*(cursor_line+1)-(h-a) - scroll_y;
+#ifdef XPLORE_BELLE
+      bl += app->GetIGraph()->GetCoeControl()->PositionRelativeToScreen();
+#endif
    }
 //----------------------------
    virtual void SetCursorSelectionForFepL(const TCursorSelection &sel){
@@ -1003,6 +1009,10 @@ public:
          }else
          if(!(te_flags&TXTED_ALLOW_PREDICTIVE))
             state->SetFlags(EAknEditorFlagNoT9);
+#ifdef XPLORE_BELLE
+         if(!(te_flags&TXTED_READ_ONLY))
+            state->SetFlags(state->Flags() | EAknEditorFlagEnablePartialScreen);
+#endif
       }
 #endif
 #endif//S60

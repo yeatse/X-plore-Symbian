@@ -1,0 +1,4 @@
+TARGET       xpl7z.lib
+TARGETTYPE   lib
+ALWAYS_BUILD_AS_ARM
+#include "..\S60v3\xpl7z.mmh"

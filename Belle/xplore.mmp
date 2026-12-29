@@ -1,0 +1,13 @@
+TARGET        Xplore.exe
+TARGETTYPE    exe
+UID           0x100039CE 0xa000b86e
+VENDORID      0
+ALWAYS_BUILD_AS_ARM
+CAPABILITY    NetworkServices LocalServices ReadUserData WriteUserData
+EPOCSTACKSIZE 0x20000
+EPOCHEAPSIZE  0x100000 0x4000000
+
+MACRO         XPLORE_BELLE
+SYSTEMINCLUDE \epoc32\include\mw \epoc32\include\platform \epoc32\include\platform\mw \epoc32\include\app
+LIBRARY       mmfdevsound.lib
+#include "..\S60v3\xplore.mmh"

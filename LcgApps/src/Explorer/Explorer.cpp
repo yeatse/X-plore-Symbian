@@ -1554,6 +1554,15 @@ void C_explorer_client::InitLayoutItemList(C_mode_item_list &mod){
 
    mod.sb.SetVisibleFlag();
    mod.EnsureVisible();
+   if(mod.te_edit)
+      ItemList_PositionTextEditor(mod);
+}
+
+//----------------------------
+
+void C_explorer_client::ItemList_PositionTextEditor(C_mode_item_list &mod){
+
+   mod.te_edit->SetRect(S_rect(mod.rc.x+fdb.cell_size_x/2, mod.rc.y+(mod.selection-mod.top_line)*mod.entry_height, fdb.cell_size_x*5, fdb.line_spacing));
 }
 
 //----------------------------
@@ -1812,7 +1821,7 @@ void C_explorer_client::ItemList_BeginEditAssociation(C_mode_item_list &mod){
    mod.te_edit->Release();
    C_text_editor &te = *mod.te_edit;
    te.SetCase(te.CASE_LOWER, te.CASE_LOWER);
-   te.SetRect(S_rect(mod.rc.x+fdb.cell_size_x/2, mod.rc.y+(mod.selection-mod.top_line)*mod.entry_height, fdb.cell_size_x*5, fdb.line_spacing));
+   ItemList_PositionTextEditor(mod);
 
    C_mode_item_list::S_item &itm = mod.items[mod.selection];
 
@@ -2819,6 +2828,8 @@ void C_explorer_client::InitLayoutHexEdit(C_mode_hex_edit &mod){
 
    sb.total_space = (mod.Size()+mod.num_cols-1)/mod.num_cols;
    sb.SetVisibleFlag();
+   if(mod.te_edit)
+      mod.EditEnsureVisible();
 }
 
 //----------------------------

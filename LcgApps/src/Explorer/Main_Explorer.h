@@ -342,6 +342,7 @@ protected:
 
    void ItemList_DeleteAssociation();
    void ItemList_EditOrNewAssociation(C_mode_item_list &mod);
+   void ItemList_PositionTextEditor(C_mode_item_list &mod);
    void ItemList_BeginEditAssociation(C_mode_item_list &mod);
    void ItemList_AssociationChooseApp(C_mode_item_list &mod);
 

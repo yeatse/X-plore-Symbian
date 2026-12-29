@@ -47,7 +47,7 @@
 
 #ifdef S60
 #include <AknViewAppUi.h>
-#ifndef __WINS___
+#if !defined __WINS___ && !defined XPLORE_BELLE
 #define USE_CDSB  //use Symbian's Direct screen bitmap for DSA
 #endif
 #endif //S60
@@ -890,7 +890,9 @@ class IGraph_imp: public IGraph, public C_cc{
       {
          HAL::Get(HALData::EMachineUid, machine_uid);
 #if defined __SYMBIAN_3RD__
+#ifndef XPLORE_BELLE
          dsa_capable = true;
+#endif
 #else
          switch(machine_uid){
 #ifdef S60
@@ -1182,6 +1184,10 @@ class IGraph_imp: public IGraph, public C_cc{
       backlight_on(false),
       enable_dsa(false),
       machine_uid(0),
+#ifdef XPLORE_BELLE
+      split_input(false),
+      split_resize(NULL),
+#endif
       bbuf_dev(NULL),
       bbuf_gc(NULL),
       backbuffer(NULL),
@@ -1223,6 +1229,33 @@ class IGraph_imp: public IGraph, public C_cc{
 
 //----------------------------
 
+#ifdef XPLORE_BELLE
+                              //split view input: on-screen keyboard covers bottom part of screen
+   enum{
+      SPLIT_INPUT_ENABLED = 0x2001e2c0,   //KAknSplitInputEnabled
+      SPLIT_INPUT_DISABLED = 0x2001e2c1,  //KAknSplitInputDisabled
+   };
+   bool split_input;
+   CAsyncCallBack *split_resize;
+
+   int GetVisibleBottom() const{
+      if(!split_input)
+         return full_scrn_sy;
+      return Min(full_scrn_sy, int(GetGlobalData()->GetAppUi()->ClientRect().iBr.iY));
+   }
+
+   static TInt SplitResizeThunk(TAny *c){
+      IGraph_imp *ig = (IGraph_imp*)c;
+      if(ig->scrn_pt.iY+ig->app->_scrn_sy != ig->GetVisibleBottom())
+         ig->ReInitScreen();
+      return 0;
+   }
+
+#else
+   inline int GetVisibleBottom() const{ return full_scrn_sy; }
+#endif
+//----------------------------
+
    void SetupScreenSize(){
 
       if(app->ig_flags&IG_SCREEN_USE_CLIENT_RECT){
@@ -1231,7 +1264,12 @@ class IGraph_imp: public IGraph, public C_cc{
 #if defined S60 && !defined S80
                               //always fill screen fully at right and bottom
          rcc.iBr.iX = full_scrn_sx;
-         rcc.iBr.iY = full_scrn_sy;
+         rcc.iBr.iY = GetVisibleBottom();
+#ifdef XPLORE_BELLE
+                              //Avkon moves top of client rect under status pane in split view
+         if(split_input)
+            rcc.iTl.iY = scrn_pt.iY;
+#endif
 #endif
          app->_scrn_sx = rcc.iBr.iX-rcc.iTl.iX;
          app->_scrn_sy = rcc.iBr.iY-rcc.iTl.iY;
@@ -1239,7 +1277,7 @@ class IGraph_imp: public IGraph, public C_cc{
          scrn_pt.iY = rcc.iTl.iY;
       }else{
          app->_scrn_sx = full_scrn_sx;
-         app->_scrn_sy = full_scrn_sy;
+         app->_scrn_sy = GetVisibleBottom();
          scrn_pt.iX = 0;
          scrn_pt.iY = 0;
       }
@@ -1253,6 +1291,9 @@ class IGraph_imp: public IGraph, public C_cc{
    void Construct(){
 
       screen_device = CCoeEnv::Static()->ScreenDevice();
+#ifdef XPLORE_BELLE
+      split_resize = new(ELeave) CAsyncCallBack(TCallBack(SplitResizeThunk, this), CActive::EPriorityHigh);
+#endif
 
       byte bpp = (byte)TDisplayModeUtils::NumDisplayModeBitsPerPixel(screen_device->DisplayMode());
       if(bpp>16 && !(app->ig_flags&IG_SCREEN_ALLOW_32BIT)){
@@ -1294,6 +1335,9 @@ class IGraph_imp: public IGraph, public C_cc{
 
    ~IGraph_imp(){
 
+#ifdef XPLORE_BELLE
+      delete split_resize;
+#endif
       SetBackLight(false);
 #ifdef USE_HW_KEY_CATCH
       hw_key_catch.Close();
@@ -1652,6 +1696,16 @@ class IGraph_imp: public IGraph, public C_cc{
       case KAknsMessageSkinChange:
          ReInitScreen();
          break;
+#ifdef XPLORE_BELLE
+      case SPLIT_INPUT_ENABLED:
+      case SPLIT_INPUT_DISABLED:
+         split_input = (aType==SPLIT_INPUT_ENABLED);
+                              //flow...
+      case KEikDynamicLayoutVariantSwitch:
+                              //FEP may send this while an editor is being destroyed, so resize later
+         split_resize->CallBack();
+         break;
+#endif
       }
    }
 
