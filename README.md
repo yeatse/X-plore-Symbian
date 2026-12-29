@@ -17,16 +17,15 @@ IM_SYMB_S60_3RD_SDK = path to Symbian 9.1 (3nd edition) SDK (Epoc32 folder)
 
 The project file is located at LcgApps\src\X-plore.sln  
 It is compilable for Windows PC and Symbian 2nd/3rd edition, and for Series 80 v2.0 (see below)  
-The S60 3rd Edition build has the UID of the original X-plore, `0xA0000BCD`, but not its signing certificate. Uninstall the original first.
+UIDs and signing certificate are different from original X-plore, so it should not collide with official app.
 
 ## SMB drives and 7z archives on S60 3rd Edition
 
 The project in `S60v3` builds X-plore 1.66 for S60 3rd Edition and later with an
-SMB drive and 7z support. It has the UID of the original X-plore, `0xA0000BCD`.
-Uninstall the original and builds with the earlier open-source UID `0xA000B86E`
-first, because all of them install `Xplore.exe`. It needs only libraries that
-every S60 3rd Edition ROM has, not Open C. The Visual Studio and Series 80
-projects keep their existing features.
+SMB drive and 7z support. It uses the open-source UID `0xA000B86E` and updates
+installations with that UID. It needs only libraries that every S60 3rd Edition
+ROM has, not Open C. The Visual Studio and Series 80 projects keep their
+existing features.
 
 - Choose **Menu → Tools → Mount SMB drive**. Enter `host/share` for guest access
   or `user@host/share` for a password prompt. An optional domain and custom TCP

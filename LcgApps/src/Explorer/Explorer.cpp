@@ -41,7 +41,7 @@ const dword MAX_WRITE_TEXT_LEN = 256000;
                               //Symbian UID
 #ifdef __SYMBIAN_3RD__
 #pragma data_seg(".SYMBIAN")
-SYMBIAN_UID(0xa0000bcd, 0x1e000)
+SYMBIAN_UID(0xa000b86e, 0x1e000)
 #else
 #pragma data_seg(".E32_UID")
 SYMBIAN_UID(0x20009598)
