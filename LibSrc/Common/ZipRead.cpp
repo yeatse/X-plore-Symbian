@@ -24,6 +24,10 @@
 #include <AppBase.h>
 #include <ZipRead.h>
 
+#ifdef XPLORE_SMB7Z
+#include "../Symbian/SmbDrive.h"
+#endif
+
 #include <zlib.h>
 
 #ifdef SYMBIAN_OPTIM
@@ -371,6 +375,9 @@ class C_file_read_zip: public C_file::C_file_base{
 #else
    C_file ck;
 #endif
+#ifdef XPLORE_SMB7Z
+   C_file remote;          //RFile can't open files on the SMB drive
+#endif
    C_file *arch_file;
    byte *top, *curr;
    dword curr_pos;         //real file pos
@@ -504,7 +511,10 @@ check_read_size:
       if(pos > curr_pos){
                               //read from file until we've desired position in cache
          do{
-            curr_pos += ReadCache();
+            dword sz = ReadCache();
+            if(!sz)
+               return false;
+            curr_pos += sz;
          }while(pos > curr_pos);
          curr = base + (pos&(CACHE_SIZE-1));
       }else
@@ -538,6 +548,13 @@ bool C_file_read_zip::Open(const wchar *in_name, dword pack_version_needed){
    if(pack_version_needed && file_entry->packer_version!=pack_version_needed)
       return false;
    arch_file = zip->arch_file;
+#ifdef XPLORE_SMB7Z
+   if(!arch_file && smb::IsPath(zip->filename_full)){
+      if(!remote.Open(zip->filename_full))
+         return false;
+      arch_file = &remote;
+   }
+#endif
    if(!arch_file){
                            //open the zip file for reading
 #ifdef SYMBIAN_OPTIM
@@ -648,9 +665,12 @@ dword C_file_read_zip::ReadCache(){
    if(file_info.method==file_info.METHOD_STORE){
                            //raw read, no compression
       dword sz = Min(int(CACHE_SIZE), int(GetFileSize()-curr_pos));
-      if(arch_file)
-         arch_file->Read(base, sz);
-      else{
+      if(arch_file){
+         if(!arch_file->Read(base, sz)){
+            top = base;
+            return 0;
+         }
+      }else{
 #ifdef SYMBIAN_OPTIM
          TPtr8 desc(base, sz);
          file.Read(desc);
@@ -671,9 +691,12 @@ dword C_file_read_zip::ReadCache(){
       if(!d_stream.avail_in){
          dword sz = Min(int(sizeof(d_buf)), int(file_info.sz_compressed-d_stream.total_in));
          if(sz){
-            if(arch_file)
-               arch_file->Read(d_buf, sz);
-            else{
+            if(arch_file){
+               if(!arch_file->Read(d_buf, sz)){
+                  top = base;
+                  return 0;
+               }
+            }else{
 #ifdef SYMBIAN_OPTIM
                TPtr8 desc(d_buf, sz);
                file.Read(desc);
