@@ -706,7 +706,9 @@ bool C_explorer_client::MakeLocalCopy(Cstr_w &fn, bool preview){
    dst<<temp_path <<name;
    C_file::GetFullPath(dst, dst);
    C_file::MakeSurePathExists(dst);
-   if(!C_client_file_mgr::CopyFile(this, src, name, dst)){
+   bool ok = C_client_file_mgr::CopyFile(this, src, name, dst);
+   RedrawScreen();            //remove progress window
+   if(!ok){
       DeleteCachePath();
       return false;
    }
