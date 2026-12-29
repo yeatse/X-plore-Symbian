@@ -74,6 +74,7 @@ private:
    void ProcessMenu(C_mode_file_browser &mod, int itm, dword menu_id);
 #ifdef XPLORE_SMB7Z
    void MountSmb(C_mode_file_browser &mod);
+   void ShowSmbScanError(const wchar *dir);
 #endif
 public:
    class C_mode_file_browser: public C_mode_list<C_client_file_mgr>, public C_viewer_previous_next{

@@ -700,6 +700,14 @@ void C_client_file_mgr::FileBrowser_Close(C_mode_file_browser &mod){
 
 //----------------------------
 
+#ifdef XPLORE_SMB7Z
+void C_client_file_mgr::ShowSmbScanError(const wchar *dir){
+   ShowErrorWindow(smb::Connected() ? TXT_ERR_CANT_OPEN_FILE : TXT_ERR_CONNECTION_FAILED, dir);
+}
+
+//----------------------------
+#endif
+
 bool C_client_file_mgr::FileBrowser_ExpandDir(C_mode_file_browser &mod, int indx){
 
    if(indx==-1)
@@ -715,7 +723,17 @@ bool C_client_file_mgr::FileBrowser_ExpandDir(C_mode_file_browser &mod, int indx
    Cstr_w full_name;
    FileBrowser_GetFullName(mod, full_name, indx);
    assert(indx!=-1);
+#ifdef XPLORE_SMB7Z
+   smb::TakeScanError();
+#endif
    FileBrowser_GetDirectoryContents(&mod, full_name, &mod.entries[indx], &entries, mod.op_flags, mod.extension_filter);
+#ifdef XPLORE_SMB7Z
+   if(smb::TakeScanError()){
+      e.expand_status = e.COLLAPSED;
+      ShowSmbScanError(full_name);
+      return false;
+   }
+#endif
 
    int i = entries.size();
    if(i){
@@ -1006,6 +1024,9 @@ void C_client_file_mgr::MakeZip(const Cstr_w &fn_, bool move){
    if(!mod.marked_files.size())
       FileBrowser_MarkCurrFile(mod, false, true);
 
+#ifdef XPLORE_SMB7Z
+   smb::TakeScanError();
+#endif
                               //collect all files
    for(int i=0; i<mod.marked_files.size(); i++){
       const Cstr_w &fn = mod.marked_files[i];
@@ -1050,6 +1071,13 @@ void C_client_file_mgr::MakeZip(const Cstr_w &fn_, bool move){
       else
          base_path = file_utils::GetFilePath(fn);
       S_hlp::AddFile(mod_lop, fn, base_path);
+#ifdef XPLORE_SMB7Z
+      if(smb::TakeScanError()){
+         ShowSmbScanError(fn);
+         mod_lop.Release();
+         return;
+      }
+#endif
    }
                               //prepare files, determine total size
    S_progress_display_help progress(this);
@@ -1432,7 +1460,11 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
                   if(overwrite_mode!=OVERWRITE_YES){
                                              //check if dest file already exists
                      C_file f1;
-                     if(f1.Open(fn_dest)){
+                     if(f1.Open(fn_dest)
+#ifdef XPLORE_SMB7Z
+                        || (smb::IsPath(fn_dest) && C_file::Exists(fn_dest))
+#endif
+                        ){
                               //destination already exists, ask what to do
                         switch(overwrite_mode){
                         case OVERWRITE_ASK:
@@ -1466,7 +1498,12 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
 #endif
                   {
                      bool rename_ok = false;
-                     if(operation==OPERATION_MOVE){
+                     if(operation==OPERATION_MOVE
+#ifdef XPLORE_SMB7Z
+                              //can't rename between drives, keep the old file until the new one is readable
+                        && smb::IsPath(fn)==smb::IsPath(fn_dest)
+#endif
+                        ){
                         C_file::DeleteFile(fn_dest);
 #ifdef EXPLORER
                         if(arch && arch->GetArchiveType()>=1000){
@@ -1556,7 +1593,10 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
                zs.next_out = compr_buf.Begin();
                if(rl){
                   if(!fl_src->Read(src_ptr, rl)){
-                     assert(0);
+                     deflateEnd(&zs);
+                     err_title = TXT_ERROR;
+                     err = fn;
+                     break;
                   }
                                     //compute crc (usin zlib function)
                   fi.crc = crc32(fi.crc, src_ptr, rl);
@@ -1601,8 +1641,8 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
 
                fl_src = CreateFile(fn);
                if(!fl_src){
-                  assert(0);
-                  ++file_index;
+                  err_title = TXT_ERR_CANT_OPEN_FILE;
+                  err = fn;
                }else{
                   dword src_size = fl_src->GetFileSize();
                   progress_1.pos = 0;
@@ -1840,6 +1880,10 @@ void C_client_file_mgr::FileBrowser_BeginMakeNewFile(C_mode_file_browser &mod, b
    mod.selection = FileBrowser_GetDirEntry(mod);
    FileBrowser_ExpandDir(mod);
    C_mode_file_browser::S_entry &e = mod.entries[mod.selection];
+#ifdef XPLORE_SMB7Z
+   if(e.type!=e.FILE && e.expand_status==e.COLLAPSED)
+      return;                 //could not be listed
+#endif
    e.expand_status = e.EXPANDED;
    ++mod.selection;
    C_mode_file_browser::S_entry en;
@@ -1929,7 +1973,11 @@ void C_client_file_mgr::FileBrowser_FinishGetSaveFileName(C_mode_file_browser &m
                               //check if dst exists
    if(ask_overwrite){
       C_file ck_dst;
-      if(ck_dst.Open(dst_name)){
+      if(ck_dst.Open(dst_name)
+#ifdef XPLORE_SMB7Z
+         || (smb::IsPath(dst_name) && C_file::Exists(dst_name))
+#endif
+         ){
          class C_question: public C_question_callback{
             C_mode_file_browser &mod;
             virtual void QuestionConfirm(){
@@ -2145,6 +2193,9 @@ C_client_file_mgr::C_mode_long_operation *C_client_file_mgr::SetModeCopyMove(C_m
 
    C_mode_long_operation &mod_lop = *new(true) C_mode_long_operation(*this, move ? C_mode_long_operation::OPERATION_MOVE : C_mode_long_operation::OPERATION_COPY, GetText(move ? TXT_MOVING : TXT_COPYING));
    mod_lop.progress_2.total = 0;
+#ifdef XPLORE_SMB7Z
+   smb::TakeScanError();
+#endif
                            //copy/move files now
    for(int i=0; i<src_files.size(); i++){
       Cstr_w fn_src = src_files[i];
@@ -2165,6 +2216,14 @@ C_client_file_mgr::C_mode_long_operation *C_client_file_mgr::SetModeCopyMove(C_m
             Cstr_w src_base = fn_src.Left(slash+1);
             Cstr_w src_name = fn_src.Right(fn_src.Length()-slash-1);
             CollectCopyOrMoveFolder(mod_e, mod_lop, src_base, src_name, fn_dst);
+#ifdef XPLORE_SMB7Z
+                              //never leave out a folder silently
+            if(smb::TakeScanError()){
+               mod_lop.Release();
+               ShowSmbScanError(fn_src);
+               return NULL;
+            }
+#endif
          }
       }else{
                         //file
@@ -2522,6 +2581,11 @@ void C_client_file_mgr::FileBrowser_EnterSaveAsFilename(C_mode_file_browser &mod
 
    mod.selection = FileBrowser_GetDirEntry(mod);
    FileBrowser_ExpandDir(mod);
+#ifdef XPLORE_SMB7Z
+   if(mod.entries[mod.selection].type!=C_mode_file_browser::S_entry::FILE &&
+      mod.entries[mod.selection].expand_status==C_mode_file_browser::S_entry::COLLAPSED)
+      return;                 //could not be listed
+#endif
    C_mode_file_browser::S_entry en;
    en.type = en.FILE;
    en.level = mod.entries[mod.selection].level;

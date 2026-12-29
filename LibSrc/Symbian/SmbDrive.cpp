@@ -23,11 +23,15 @@ public:
       if(ctx)
          smb2_destroy_context(ctx);
    }
-   bool Connected() const{ return ctx && smb2_get_fd(ctx)>=0; }
+   // Nothing after a timeout may wait again, the UI would freeze each time.
+   bool Connected() const{
+      return ctx && smb2_get_fd(ctx)>=0 && smb2_get_nterror(ctx)!=int(SMB2_STATUS_IO_TIMEOUT);
+   }
 };
 
 // Like the Symbian file session, this mount belongs to X-plore's main thread.
 static C_share *mounted;
+static bool scan_failed;
 
 char Letter(){ return mounted ? mounted->letter : 0; }
 bool IsDrive(char d){ return mounted && ToLower(d)==mounted->letter; }
@@ -36,10 +40,16 @@ const wchar *Label(){ return mounted->label; }
 
 bool S_address::Parse(const Cstr_w &address){
    Cstr_w path = address;
+   while(path.Length() && path[0]==' ')
+      path = path.Mid(1);
+   while(path.Length() && path[path.Length()-1]==' ')
+      path = path.Left(path.Length()-1);
    for(dword i=0; i<path.Length(); ++i)
       if(path[i]=='\\')
          path.At(i) = '/';
-   if(path.Length()>=6 && path.Left(6)==L"smb://")
+   Cstr_w scheme = path.Left(Min(path.Length(), 6UL));
+   scheme.ToLower();
+   if(scheme==L"smb://")
       path = path.Mid(6);
    else if(path.Length()>=2 && path.Left(2)==L"//")
       path = path.Mid(2);
@@ -201,11 +211,21 @@ public:
 };
 
 C_scan *Scan(const wchar *path){
-   if(!mounted->Connected() || !ValidPath(path))
+   smb2dir *dir = mounted->Connected() && ValidPath(path) ? smb2_opendir(mounted->ctx, Relative(path)) : NULL;
+   if(!dir){
+      scan_failed = true;
       return NULL;
-   smb2dir *dir = smb2_opendir(mounted->ctx, Relative(path));
-   return dir ? new(true) C_listing(dir) : NULL;
+   }
+   return new(true) C_listing(dir);
 }
+
+bool TakeScanError(){
+   bool failed = scan_failed;
+   scan_failed = false;
+   return failed;
+}
+
+bool Connected(){ return mounted && mounted->Connected(); }
 
 bool Stat(const wchar *path, dword *attributes, S_date_time *time){
    smb2_stat_64 st;
@@ -264,12 +284,35 @@ class C_remote_file: public C_file::C_file_base{
    C_smart_ptr<C_share> share;
    smb2fh *handle;
    C_file::E_FILE_MODE mode;
-   dword length, pos, start, count;
+   dword length, pos, start, count;   //start and count of bytes in buffer, read ahead or not written yet
+   C_file::E_WRITE_STATUS status;
    byte buffer[16384];
+
+   // A failure is final, since later data may depend on the lost part.
+   C_file::E_WRITE_STATUS Send(const byte *src, dword n, dword offset){
+      while(n && !status){
+         int written = share->Connected() ? smb2_pwrite(share->ctx, handle, src, Min(n, 65536UL), offset) : -EIO;
+         if(written<=0)
+            status = written==-ENOSPC ? C_file::WRITE_DISK_FULL : C_file::WRITE_FAIL;
+         else{
+            src += written;
+            n -= written;
+            offset += written;
+         }
+      }
+      return status;
+   }
+   C_file::E_WRITE_STATUS SendBuffer(){
+      dword n = count;
+      count = 0;
+      return Send(buffer, n, start);
+   }
 public:
    C_remote_file(smb2fh *fh, C_file::E_FILE_MODE m, dword size):
-      share(mounted), handle(fh), mode(m), length(size), pos(0), start(0), count(0){}
+      share(mounted), handle(fh), mode(m), length(size), pos(0), start(0), count(0), status(C_file::WRITE_OK){}
    ~C_remote_file(){
+      if(mode==C_file::FILE_WRITE)
+         SendBuffer();
       if(share->Connected())
          smb2_close(share->ctx, handle);
    }
@@ -310,21 +353,26 @@ public:
    virtual C_file::E_WRITE_STATUS Write(const void *src, dword n){
       if(mode!=C_file::FILE_WRITE || n>0x7fffffff-pos)
          return C_file::WRITE_FAIL;
-      while(n){
-         if(!share->Connected())
-            return C_file::WRITE_FAIL;
-         int written = smb2_pwrite(share->ctx, handle, (const byte*)src, Min(n, 65536UL), pos);
-         if(written<=0)
-            return written==-ENOSPC ? C_file::WRITE_DISK_FULL : C_file::WRITE_FAIL;
-         src = (const byte*)src+written;
-         n -= written;
-         pos += written;
+      if(pos!=start+count || n>sizeof(buffer)-count)
+         SendBuffer();
+      if(n>=sizeof(buffer))
+         Send((const byte*)src, n, pos);
+      else{
+         if(!count)
+            start = pos;
+         MemCpy(buffer+count, src, n);
+         count += n;
+      }
+      if(!status){
+         pos += n;
          length = Max(length, pos);
       }
-      return C_file::WRITE_OK;
+      return status;
    }
    virtual C_file::E_WRITE_STATUS WriteFlush(){
-      return share->Connected() && !smb2_fsync(share->ctx, handle) ? C_file::WRITE_OK : C_file::WRITE_FAIL;
+      if(!SendBuffer() && (!share->Connected() || smb2_fsync(share->ctx, handle)))
+         status = C_file::WRITE_FAIL;
+      return status;
    }
 };
 

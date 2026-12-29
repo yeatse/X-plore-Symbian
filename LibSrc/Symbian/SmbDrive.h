@@ -25,6 +25,9 @@ public:
    virtual const wchar *Next(dword *attributes, dword *size, S_date_time *time) = 0;
 };
 C_scan *Scan(const wchar *path);
+// Tells whether a directory could not be listed since the last call.
+bool TakeScanError();
+bool Connected();
 C_file::C_file_base *Open(const wchar *path, dword flags);
 bool Stat(const wchar *path, dword *attributes, S_date_time *time);
 bool Delete(const wchar *path, bool directory);

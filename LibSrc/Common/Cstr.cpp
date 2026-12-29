@@ -269,8 +269,19 @@ bool Cstr_c::ToUtf8(const wchar *s){
    C_vector<char> buf;
    buf.reserve(StrLen(s)*2);
    while(*s){
-      char b4[4];
-      text_utils::ConvertCharToUTF8(*s++, (byte*)b4);
+      char b4[5];
+      dword hi = s[0], lo = s[1];
+      if(hi>=0xd800 && hi<0xdc00 && lo>=0xdc00 && lo<0xe000){
+                              //surrogate pair
+         dword c = 0x10000 + ((hi-0xd800)<<10) + (lo-0xdc00);
+         b4[0] = char(0xf0 | (c>>18));
+         b4[1] = char(0x80 | ((c>>12)&0x3f));
+         b4[2] = char(0x80 | ((c>>6)&0x3f));
+         b4[3] = char(0x80 | (c&0x3f));
+         b4[4] = 0;
+         s += 2;
+      }else
+         text_utils::ConvertCharToUTF8(*s++, (byte*)b4);
       if(!b4[1])
          buf.push_back(*b4);
       else{
@@ -298,9 +309,10 @@ bool Cstr_w::FromUtf8(const char *cp){
          dword code = 0;
          int i;
          for(i=5; i--; ){
-            byte nc = byte(*cp++);
+            byte nc = byte(*cp);
             if(!nc)
                break;
+            ++cp;
             if((nc&0xc0) != 0x80){
                               //coding error
                ret = false;
@@ -314,6 +326,11 @@ bool Cstr_w::FromUtf8(const char *cp){
          ++i;
          code |= (c & ((1<<i)-1)) << ((6-i)*6);
          c = code;
+         if(c>=0x10000 && c<0x110000){
+            c -= 0x10000;
+            buf.push_back(wchar(0xd800 + (c>>10)));
+            c = 0xdc00 + (c&0x3ff);
+         }
       }
       buf.push_back(wchar(c));
    }

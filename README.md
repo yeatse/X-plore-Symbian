@@ -36,8 +36,10 @@ existing features.
   down to G. Browse, preview, copy in either direction or open archives there.
   Use **Tools → Unmount SMB drive** to disconnect. The mount lasts until
   unmounted or the app exits. Other Symbian apps cannot access this drive.
-  The transport uses IPv4, NTLMSSP and synchronous I/O. A slow server can
-  delay the UI. Remote files must be smaller than 2 GiB. Attribute changes
+  The transport uses IPv4, SMB 2.0.2 to 3.1.1, NTLMSSP and synchronous I/O. A
+  slow server can delay the UI. After about 9 seconds without an answer, or
+  when the connection is lost, the drive reports errors until it is unmounted
+  and mounted again. Remote files must be smaller than 2 GiB. Attribute changes
   and setting remote timestamps are unsupported.
 - Open a **.7z** file to browse, view or extract its contents like a ZIP.
   Choose **Menu → Zip / 7z → Copy to 7z** to compress a file, folder or

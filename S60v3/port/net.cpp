@@ -9,9 +9,21 @@ namespace {
 
 const TInt BUFFER_SIZE = 32*1024;
 const TInt WRITE_TIMEOUT = 8000;
+const TInt RESOLVE_TIMEOUT = 15000;
+
+// Waits only for its own requests, so it can be called under an active scheduler.
+TBool WaitFor(TRequestStatus &status, RTimer &timer, TInt ms){
+   TRequestStatus expired;
+   timer.After(expired, ms*1000);
+   User::WaitForRequest(status, expired);
+   if(status==KRequestPending)
+      return EFalse;
+   timer.Cancel();
+   User::WaitForRequest(expired);
+   return ETrue;
+}
 
 struct S_socket{
-   RSocketServ serv;
    RSocket sock;
    RTimer timer;
    TRequestStatus status;
@@ -20,24 +32,56 @@ struct S_socket{
    TInt pos, count;
    TUint8 *in, *out;
 
-   // Waits only for its own requests, so it can be called under an active scheduler.
    TBool Wait(TInt ms){
       if(ms<0){
          User::WaitForRequest(status);
          return ETrue;
       }
-      TRequestStatus expired;
-      timer.After(expired, ms*1000);
-      User::WaitForRequest(status, expired);
-      if(status==KRequestPending)
-         return EFalse;
-      timer.Cancel();
-      User::WaitForRequest(expired);
-      return ETrue;
+      return WaitFor(status, timer, ms);
    }
 };
 
 S_socket *sockets[4];
+
+// Allocated, since RConnection has a destructor on Symbian^3 and an EXE cannot register global ones.
+struct S_network{
+   RSocketServ serv;
+   RConnection connection;
+};
+S_network *network;
+
+void CloseNetworkIfUnused(){
+   for(TUint i=0; i<sizeof(sockets)/sizeof(*sockets); ++i)
+      if(sockets[i])
+         return;
+   if(network){
+      if(network->connection.SubSessionHandle())
+         network->connection.Close();
+      network->serv.Close();
+      delete network;
+      network = NULL;
+   }
+}
+
+// Starts the connection explicitly: choosing an access point must not count as connect time.
+TInt OpenNetwork(){
+   if(network)
+      return KErrNone;
+   network = new S_network;
+   if(!network)
+      return KErrNoMemory;
+   TInt err = network->serv.Connect();
+   if(!err && !network->connection.Open(network->serv)){
+      err = network->connection.Start();
+      if(err)
+         network->connection.Close();
+      if(err!=KErrCancel)
+         err = KErrNone;   //sockets select a connection themselves
+   }
+   if(err)
+      CloseNetworkIfUnused();
+   return err;
+}
 
 S_socket *Get(int fd){
    if(fd>=0 && fd<int(sizeof(sockets)/sizeof(*sockets)) && sockets[fd])
@@ -60,10 +104,39 @@ int MapError(TInt err){
    }
 }
 
+TInt Resolve(const THostName &name, TInetAddr &addr){
+   RTimer timer;
+   TInt err = timer.CreateLocal();
+   if(err)
+      return err;
+   RHostResolver resolver;
+   err = network->connection.SubSessionHandle() ?
+      resolver.Open(network->serv, KAfInet, KProtocolInetUdp, network->connection) :
+      resolver.Open(network->serv, KAfInet, KProtocolInetUdp);
+   if(!err){
+      TNameEntry entry;
+      TRequestStatus status;
+      resolver.GetByName(name, entry, status);
+      if(!WaitFor(status, timer, RESOLVE_TIMEOUT)){
+         resolver.Cancel();
+         User::WaitForRequest(status);
+      }
+      for(err = status.Int(); !err; err = resolver.Next(entry)){
+         addr = TInetAddr(entry().iAddr);
+         if(addr.IsV4Mapped())
+            addr.ConvertToV4();
+         if(addr.Family()==KAfInet)
+            break;
+      }
+      resolver.Close();
+   }
+   timer.Close();
+   return err;
+}
+
 void Destroy(S_socket *s){
    if(s->sock.SubSessionHandle())
       s->sock.Close();
-   s->serv.Close();
    s->timer.Close();
    User::Free(s->in);
    delete s;
@@ -92,11 +165,14 @@ int socket(int, int, int){
    s->out = s->in+BUFFER_SIZE;
    TInt err = s->in ? s->timer.CreateLocal() : KErrNoMemory;
    if(!err)
-      err = s->serv.Connect();
+      err = OpenNetwork();
    if(!err)
-      err = s->sock.Open(s->serv, KAfInet, KSockStream, KProtocolInetTcp);
+      err = network->connection.SubSessionHandle() ?
+         s->sock.Open(network->serv, KAfInet, KSockStream, KProtocolInetTcp, network->connection) :
+         s->sock.Open(network->serv, KAfInet, KSockStream, KProtocolInetTcp);
    if(err){
       Destroy(s);
+      CloseNetworkIfUnused();
       errno = MapError(err);
       return -1;
    }
@@ -127,6 +203,7 @@ int close(int fd){
    }
    Destroy(s);
    sockets[fd] = NULL;
+   CloseNetworkIfUnused();
    return 0;
 }
 
@@ -232,33 +309,18 @@ int getaddrinfo(const char *host, const char *port, const struct addrinfo*, stru
    if(length>name.MaxLength())
       return EAI_NONAME;
    name.Copy(TPtrC8((const TUint8*)host, length));
+   if(OpenNetwork())
+      return EAI_FAIL;
    TInetAddr addr;
-   if(addr.Input(name) || addr.Family()!=KAfInet){
-      RSocketServ serv;
-      RHostResolver resolver;
-      TNameEntry entry;
-      TInt err = serv.Connect();
-      if(!err){
-         err = resolver.Open(serv, KAfInet, KProtocolInetUdp);
-         if(!err){
-            err = resolver.GetByName(name, entry);
-            for(; !err; err = resolver.Next(entry)){
-               addr = TInetAddr(entry().iAddr);
-               if(addr.IsV4Mapped())
-                  addr.ConvertToV4();
-               if(addr.Family()==KAfInet)
-                  break;
-            }
-            resolver.Close();
-         }
-         serv.Close();
-      }
-      if(err)
-         return EAI_NONAME;
+   if((addr.Input(name) || addr.Family()!=KAfInet) && Resolve(name, addr)){
+      CloseNetworkIfUnused();
+      return EAI_NONAME;
    }
    addrinfo *ai = (addrinfo*)calloc(1, sizeof(addrinfo)+sizeof(sockaddr_in));
-   if(!ai)
+   if(!ai){
+      CloseNetworkIfUnused();
       return EAI_MEMORY;
+   }
    sockaddr_in *sin = (sockaddr_in*)(ai+1);
    sin->sin_family = AF_INET;
    sin->sin_addr.s_addr = ByteOrder::Swap32(addr.Address());

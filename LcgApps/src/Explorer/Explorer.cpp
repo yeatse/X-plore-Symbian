@@ -1192,6 +1192,10 @@ class C_mode_text_editor: public C_mode_app<C_explorer_client>, public C_text_en
             fl.WriteByte(char(c));
          }
       }
+      if(C_file::E_WRITE_STATUS ws = fl.WriteFlush()){
+         app.ShowErrorWindow(ws==C_file::WRITE_DISK_FULL ? TXT_ERR_WRITE_DISK_FULL : TXT_ERR_WRITE, display_name);
+         return false;
+      }
       modified = false;
       UpdateTitle();
       return true;
@@ -1381,7 +1385,10 @@ void C_explorer_client::CreateTextEditMode(const wchar *filename, const wchar *d
 
    C_buffer<byte> buf;
    buf.Resize(file_size+1);
-   fl.Read(buf.Begin(), file_size);
+   if(!fl.Read(buf.Begin(), file_size)){
+      ShowErrorWindow(TXT_ERR_CANT_OPEN_FILE, filename);
+      return;
+   }
    buf[file_size] = 0;
    int num_chars = file_size;
    if(wide) num_chars/=2;
@@ -2747,7 +2754,13 @@ void C_explorer_client::HexEdit_BeginEdit(C_mode_hex_edit &mod){
    MemSet(mod.edit_buf, 0, buf_sz);
    mod.edit_buf_size = buf_sz;
    mod.fp->Seek(0);
-   mod.fp->Read(mod.edit_buf, mod.file_size);
+   if(!mod.fp->Read(mod.edit_buf, mod.file_size)){
+                              //saving the buffer would destroy the file
+      delete[] mod.edit_buf;
+      mod.edit_buf = NULL;
+      ShowErrorWindow(TXT_ERR_CANT_OPEN_FILE, mod.display_name);
+      return;
+   }
 
    const S_font &fd = font_defs[config.viewer_font_index];
    mod.te_edit = CreateTextEditor(TXTED_ANSI_ONLY, config.viewer_font_index, 0, NULL, 3);
@@ -2841,7 +2854,13 @@ void C_explorer_client::HexEditClose(C_mode_hex_edit &mod, bool ask){
          ShowErrorWindow(TXT_ERROR, s);
          return;
       }
-      fl.Write(mod.edit_buf, mod.Size());
+      C_file::E_WRITE_STATUS ws = fl.Write(mod.edit_buf, mod.Size());
+      if(!ws)
+         ws = fl.WriteFlush();
+      if(ws){
+         ShowErrorWindow(ws==C_file::WRITE_DISK_FULL ? TXT_ERR_WRITE_DISK_FULL : TXT_ERR_WRITE, mod.display_name);
+         return;
+      }
       fl.Close();
                               //update file browser
       if(mod.saved_parent->Id() == C_client_file_mgr::ID){
