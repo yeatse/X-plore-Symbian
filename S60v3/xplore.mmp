@@ -1,6 +1,6 @@
 TARGET        Xplore.exe
 TARGETTYPE    exe
-UID           0x100039CE 0xa000b86e
+UID           0x100039CE 0xa0000bcd
 VENDORID      0
 ALWAYS_BUILD_AS_ARM
 CAPABILITY    NetworkServices LocalServices ReadUserData WriteUserData

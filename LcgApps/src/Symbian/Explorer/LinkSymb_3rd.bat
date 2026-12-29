@@ -1,4 +1,4 @@
-set APP_ID=a000b86e
+set APP_ID=a0000bcd
 set APP_NAME=X-plore
 
 set L=_build\Explorer\S60_Release_3rd
