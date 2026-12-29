@@ -421,7 +421,7 @@ void C_client::PrepareProgressBarDisplay(E_TEXT_ID title, const wchar *txt, S_pr
       pd.progress.rc.y += fdb.line_spacing;
       pd.rc = rc;
       pd.txt = txt;
-      DrawProgressText(S_rect(rc.x, rc.y+GetDialogTitleHeight(), rc.sx, fdb.line_spacing), txt, pd.progress, 0xff000000);
+      DrawProgressText(S_rect(rc.x, rc.y+GetDialogTitleHeight(), rc.sx, fdb.line_spacing), txt, pd.progress, GetColor(COL_TEXT_POPUP));
    }
    DrawProgress(pd.progress);
    pd.progress.total = progress_total;
@@ -430,7 +430,7 @@ void C_client::PrepareProgressBarDisplay(E_TEXT_ID title, const wchar *txt, S_pr
       pd.progress1.rc = pd.progress.rc;
       pd.progress1.rc.y += fdb.line_spacing*3;
       DrawProgress(pd.progress1);
-      DrawString(GetText(progress1_text), rc.x+fdb.letter_size_x/2, pd.progress1.rc.y-fdb.line_spacing*3/2, UI_FONT_BIG, 0, 0xff000000, -(rc.sx-fdb.letter_size_x));
+      DrawString(GetText(progress1_text), rc.x+fdb.letter_size_x/2, pd.progress1.rc.y-fdb.line_spacing*3/2, UI_FONT_BIG, 0, GetColor(COL_TEXT_POPUP), -(rc.sx-fdb.letter_size_x));
    }
 }
 
@@ -464,7 +464,7 @@ bool C_client::DisplayProgressBar(dword pos, void *context){
       C_client &app = *pp->_this;
       S_rect rc(pp->rc.x, pp->rc.y+app.GetDialogTitleHeight(), pp->rc.sx, app.fdb.line_spacing);
       app.DrawDialogBase(pp->rc, false, &rc);
-      app.DrawProgressText(rc, pp->txt, pp->progress, 0xff000000);
+      app.DrawProgressText(rc, pp->txt, pp->progress, app.GetColor(COL_TEXT_POPUP));
       app.AddDirtyRect(rc);
    }
    pp->_this->DrawProgress(pp->progress);

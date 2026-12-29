@@ -213,7 +213,11 @@ void C_application_skinned::DrawProgress(const C_progress_indicator &pi, dword c
          S_rect rc_mid(rc_left.Right(), rc.y, rc_right.x-rc_left.Right(), rc.sy);
          SymbianS60DrawSkin(gc, rc_left, KAknsIIDQgnGrafBarFrameSideL, 0, false);
          SymbianS60DrawSkin(gc, rc_right, KAknsIIDQgnGrafBarFrameSideR, 0, false);
-         SymbianS60DrawSkin(gc, rc_mid, KAknsIIDQgnGrafBarFrameCenter, 0, false);
+         if(!SymbianS60DrawSkin(gc, rc_mid, KAknsIIDQgnGrafBarFrameCenter, 0, false)){
+                              //Belle themes don't have it
+            super::DrawProgress(pi, color, border, col_bgnd);
+            return;
+         }
          rc.Compact(1);
       }
       int sx = 0;
