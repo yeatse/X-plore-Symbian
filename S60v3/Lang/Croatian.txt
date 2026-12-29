@@ -6,7 +6,8 @@ Ne mogu procitati 7z arhivu. Provjerite format, enkripciju i slobodnu memoriju.
 Kopiraj u 7z
 Izrada 7z...
 Odaberite lokaciju datoteke 7z:
-Datoteke i cjeloviti blokovi u 7z smiju imati najvise 32 MiB.
 Zip / 7z
 7z arhiva je stvorena
 Nema slobodnog slova pogona
+Spoji SMB disk pri pokretanju
+Pri pokretanju programa spaja posljednji SMB disk sa spremljenom lozinkom.

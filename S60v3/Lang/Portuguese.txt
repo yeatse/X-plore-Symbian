@@ -6,7 +6,8 @@ Impossível ler o arquivo 7z. Verifique o formato, a encriptação e a memória 
 Copiar para 7z
 A criar 7z...
 Localização do ficheiro 7z:
-Os ficheiros e blocos sólidos 7z não podem exceder 32 MiB.
 Zip / 7z
 O arquivo 7z foi criado
 Sem letra de unidade livre
+Ligar unidade SMB ao iniciar
+Ao iniciar o programa, liga a última unidade SMB com a palavra-passe guardada.

@@ -3,6 +3,7 @@
 #include <F32File.h>
 #ifdef XPLORE_SMB7Z
 #include <SmbDrive.h>
+#include <WaitWindow.h>
 #endif
 #include <EikEnv.h>
 #endif
@@ -53,6 +54,9 @@ C_client_file_mgr::C_mode_file_browser::C_mode_file_browser(C_client_file_mgr &_
    del_open_cb(_del_open_cb),
    op_flags(opf),
    timer_need_refresh(false),
+#ifdef XPLORE_SMB7Z
+   timer_mount(false),
+#endif
    timer_file_details(false),
    //cut_mode(false),
    flags(FLG_SAVE_LAST_PATH | FLG_ALLOW_RENAME | FLG_ALLOW_DELETE | FLG_ALLOW_MAKE_DIR |
@@ -328,6 +332,10 @@ void C_client_file_mgr::C_mode_file_browser::AudioPreviewTogglePlay(){
          C_archive_simulator &as = (C_archive_simulator&)*arch;
          fn = as.GetRealFileName(fn);
       }
+#ifdef XPLORE_SMB7Z
+      else if(!reinterpret_cast<C_explorer_client&>(app).MakeLocalCopy(fn, true))
+         return;
+#endif
          
       audio_preview.plr = C_simple_sound_player::Create(fn, audio_preview.volume);
       if(audio_preview.plr){
@@ -449,7 +457,8 @@ C_client_file_mgr::C_mode_file_browser &C_client_file_mgr::SetModeFileBrowser_Ge
 //----------------------------
 #if defined MAIL || defined EXPLORER
 
-bool C_client_file_mgr::SetModeFileBrowser_Archive(const wchar *arch_name, const wchar *view_name, const C_zip_package *in_arch){
+bool C_client_file_mgr::SetModeFileBrowser_Archive(const wchar *arch_name, const wchar *view_name, const C_zip_package *in_arch,
+   const wchar *password){
 
    C_zip_package *arch = NULL;
    Cstr_w ext = text_utils::GetExtension(arch_name);
@@ -457,14 +466,33 @@ bool C_client_file_mgr::SetModeFileBrowser_Archive(const wchar *arch_name, const
    dword in_arch_file_size = 0;
 #ifdef EXPLORER
 #ifdef XPLORE_SMB7Z
-   if(ext==L"7z"){
-      C_file *fp = CreateFile(arch_name, in_arch);
+   if(ext==L"7z" || ext==L"001"){
+      C_file *fp = ext==L"7z" ? CreateFile(arch_name, in_arch) : OpenSevenZipVolumes(arch_name, in_arch);
       if(!fp)
          return false;
       in_arch_file_size = fp->GetFileSize();
-      arch = CreateSevenZipPackage(arch_name, fp);
+      E_SEVEN_RESULT result;
+      arch = CreateSevenZipPackage(arch_name, fp, password, result);
+      if(result==SEVEN_PASSWORD && !password){
+         class C_prompt: public C_text_entry_callback{
+            C_client_file_mgr &app;
+            Cstr_w name, title;
+            C_smart_ptr<C_zip_package> parent;
+            virtual void TextEntered(const Cstr_w &txt){
+               app.SetModeFileBrowser_Archive(name, title, parent, txt);
+            }
+         public:
+            C_prompt(C_client_file_mgr &a, const wchar *n, const wchar *t, const C_zip_package *p):
+               app(a), name(n), title(t), parent(const_cast<C_zip_package*>(p))
+            {}
+         };
+         CreateTextEntryMode(*this, TXT_ENTER_PASSWORD, new(true) C_prompt(*this, arch_name, view_name, in_arch), true, 128, NULL,
+            TXTED_SECRET);
+         return true;
+      }
       if(!arch){
-         ShowErrorWindow(TXT_ERROR, TXT_7Z_ERROR);
+         if(result!=SEVEN_CANCELLED)
+            ShowErrorWindow(TXT_ERROR, result==SEVEN_PASSWORD ? TXT_INVALID_PASSWORD : TXT_7Z_ERROR);
          return true;
       }
    }else
@@ -646,6 +674,9 @@ void C_client_file_mgr::C_mode_file_browser::ChangeSelection(int sel){
    img_thumbnail = NULL;
 #ifdef AUDIO_PREVIEW
    audio_preview.Close();
+#endif
+#ifdef XPLORE_SMB7Z
+   reinterpret_cast<C_explorer_client&>(app).DeleteLocalCopy();
 #endif
    {
       DeleteTimer();
@@ -1099,13 +1130,6 @@ void C_client_file_mgr::MakeZip(const Cstr_w &fn_, bool move){
          mod_lop.Release();
          return;
       }
-#ifdef XPLORE_SMB7Z
-      if(mod_lop.seven && fl_src.GetFileSize()>32*1024*1024){
-         ShowErrorWindow(TXT_ERROR, TXT_7Z_LIMIT);
-         mod_lop.Release();
-         return;
-      }
-#endif
       fi.filename_utf8.ToUtf8(fi.rel_filename);
                               //change slashes \\ -> /
       for(int j=fi.filename_utf8.Length(); j--; ){
@@ -1558,15 +1582,20 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
          {
 #ifdef XPLORE_SMB7Z
             if(seven){
-               dword size;
-               if(!seven->Add(fl_dst, fn, zip_files[file_index].rel_filename, size)){
+               dword size, pos;
+               C_seven_writer::E_STATUS st = seven->Add(fl_dst, fn, zip_files[file_index].rel_filename, size, pos);
+               if(st==C_seven_writer::FAILED){
                   err_title = TXT_ERR_WRITE;
                   err = fn_dst;
                }else{
-                  progress_1.pos = progress_1.total = size;
-                  progress_2.pos += size;
+                  progress_1.total = size;
+                  progress_2.pos += pos-progress_1.pos;
+                  progress_1.pos = pos;
                   last_prog_1 = -1;
-                  ++file_index;
+                  if(st==C_seven_writer::DONE){
+                     progress_1.pos = 0;
+                     ++file_index;
+                  }
                }
                break;
             }
@@ -1926,6 +1955,11 @@ bool C_client_file_mgr::CopyFile(C_file &fl_src, const wchar *src_name, const wc
    byte *buf = new(true) byte[BUF_SIZE];
    C_file::E_WRITE_STATUS err = C_file::WRITE_OK;
    dword last_progress_draw = 0;
+#ifdef XPLORE_SMB7Z
+   bool read_ok = true;
+   dword start_time = GetTickTime();
+   XplWaitBegin();
+#endif
    for(int i=0; i<sz; ){
       int copy_size = Min(sz-i, BUF_SIZE);
       dword tm = GetTickTime();
@@ -1943,13 +1977,28 @@ bool C_client_file_mgr::CopyFile(C_file &fl_src, const wchar *src_name, const wc
          last_progress_draw = tm;
          DisplayProgressBar(ip.progress.pos, &ip);
       }
+#ifdef XPLORE_SMB7Z
+      read_ok = fl_src.Read(buf, copy_size);
+      if(!read_ok || XplWait(tm-start_time))
+         break;
+#else
       fl_src.Read(buf, copy_size);
+#endif
       err = ck_dst.Write(buf, copy_size);
       if(err)
          break;
       i += copy_size;
    }
    delete[] buf;
+#ifdef XPLORE_SMB7Z
+   if(XplWaitEnd() || !read_ok){
+      ck_dst.Close();
+      C_file::DeleteFile(dst_name);
+      if(!read_ok)
+         ShowErrorWindow(TXT_ERR_CANT_OPEN_FILE, src_name);
+      return false;
+   }
+#endif
    if(err || (err=ck_dst.WriteFlush(), err)){
       ck_dst.Close();
       C_file::DeleteFile(dst_name);
@@ -3240,9 +3289,67 @@ C_smart_ptr<C_image> C_client_file_mgr::CreateImageThumbnail(C_mode_file_browser
 
 //----------------------------
 
+#ifdef XPLORE_SMB7Z
+static const wchar smb_filename[] = L"Explorer\\smb.txt";
+
+// The last mounted share: a line with the address, the password and the access point each.
+struct C_client_file_mgr::S_saved_share{
+   Cstr_w address, password;
+   dword access_point;
+
+                              //not readable at a glance, this is no encryption
+   static Cstr_w Scramble(Cstr_w s){
+      for(int i=s.Length(); i--; )
+         s.At(i) ^= 0x15;
+      return s;
+   }
+   S_saved_share(): access_point(0){}
+   bool Load(){
+      char buf[2048];
+      int n = C_file::Load1(smb_filename, buf, sizeof(buf)-1);
+      if(n<=0)
+         return false;
+      buf[n] = 0;
+      Cstr_w line[3];
+      line[0].FromUtf8(buf);
+      for(int i=0; i<2; ++i){
+         int end = line[i].Find('\n');
+         if(end==-1)
+            break;
+         line[i+1] = line[i].Mid(end+1);
+         line[i] = line[i].Left(end);
+      }
+      address = line[0];
+      password = Scramble(line[1]);
+      for(dword i=0; i<line[2].Length() && line[2][i]>='0' && line[2][i]<='9'; ++i)
+         access_point = access_point*10 + line[2][i]-'0';
+      return true;
+   }
+   void Save() const{
+      Cstr_w s;
+      s<<address <<'\n' <<Scramble(password) <<'\n' <<access_point <<'\n';
+      Cstr_c text = s.ToUtf8();
+      C_file::Save(smb_filename, text, text.Length());
+   }
+};
+
+//----------------------------
+#endif
+
 void C_client_file_mgr::C_mode_file_browser::Tick(dword time, bool &redraw){
 
    if(timer){
+#ifdef XPLORE_SMB7Z
+      if(timer_mount){
+         timer_mount = false;
+         S_saved_share share;
+         if(share.Load())
+            app.MountSmb(*this, share, true);
+         redraw = true;
+         if(((C_mode*)app.mode)!=this)
+            return;           //an error is shown
+      }
+#endif
       if(timer_need_refresh//>0
          ){
          app.FileBrowser_RefreshEntries(*this);
@@ -3302,59 +3409,78 @@ void C_client_file_mgr::C_mode_file_browser::Tick(dword time, bool &redraw){
 //----------------------------
 
 #ifdef XPLORE_SMB7Z
+bool C_client_file_mgr::MountSmb(C_mode_file_browser &mod, S_saved_share &share, bool at_startup){
+
+   Cstr_w error;
+   smb::S_address address;
+   char letter = address.Parse(share.address) ? smb::Mount(address, share.password, error, share.access_point) : 0;
+   if(!letter){
+      if(!error.Length())
+         error = GetText(smb::FreeLetter() ? TXT_ERR_NOT_ENOUGH_MEM : TXT_SMB_NO_LETTER);
+      ShowErrorWindow(TXT_ERR_CONNECT_FAIL, error);
+      return false;
+   }
+   share.Save();
+   C_mode_file_browser::S_entry e;
+   e.type = e.DRIVE;
+   e.level = 0;
+   e.name<<wchar(ToUpper(letter)) <<':';
+   MemSet(&e.size, 0, sizeof(e.size));
+   mod.entries.push_back(e);
+   mod.sb.total_space += mod.entry_height;
+   mod.sb.SetVisibleFlag();
+   if(at_startup){
+                              //the last path could not be opened before
+      const wchar *path = config.last_browser_path;
+      bool expand = (*path=='*');
+      path += int(expand);
+      if(smb::IsPath(path))
+         FileBrowser_GoToPath(mod, Cstr_w(path), expand);
+   }else{
+      mod.ChangeSelection(mod.entries.size()-1);
+      mod.EnsureVisible();
+      FileBrowser_ExpandDir(mod);
+   }
+   return true;
+}
+
+//----------------------------
+
 void C_client_file_mgr::MountSmb(C_mode_file_browser &mod){
    class C_prompt: public C_text_entry_callback{
       C_client_file_mgr &app;
       C_mode_file_browser &browser;
-      smb::S_address address;
-      Cstr_w endpoint;
+      S_saved_share share;
+      bool have_address;
 
       virtual void TextEntered(const Cstr_w &txt){
-         Cstr_w password;
-         if(!endpoint.Length()){
+         if(!have_address){
+            smb::S_address address;
             if(!address.Parse(txt)){
                app.ShowErrorWindow(TXT_MOUNT_SMB, TXT_SMB_INVALID);
                return;
             }
-            endpoint = txt;
+            have_address = true;
+            if(share.address!=txt)
+               share.password.Clear();
+            share.address = txt;
+            share.access_point = 0;
             if(address.user.Length()){
-               CreateTextEntryMode(app, TXT_ENTER_PASSWORD, new(true) C_prompt(*this), true, 128, NULL, TXTED_SECRET);
+               CreateTextEntryMode(app, TXT_ENTER_PASSWORD, new(true) C_prompt(*this), true, 128, share.password, TXTED_SECRET);
                return;
             }
+            share.password.Clear();
          }else
-            password = txt;
-         Cstr_w error;
-         char letter = smb::Mount(address, password, error);
-         if(!letter){
-            if(!error.Length())
-               error = app.GetText(smb::FreeLetter() ? TXT_ERR_NOT_ENOUGH_MEM : TXT_SMB_NO_LETTER);
-            app.ShowErrorWindow(TXT_ERR_CONNECT_FAIL, error);
-            return;
-         }
-         Cstr_c saved = endpoint.ToUtf8();
-         C_file::Save(L"Explorer\\smb.txt", saved, saved.Length());
-         C_mode_file_browser::S_entry e;
-         e.type = e.DRIVE;
-         e.level = 0;
-         e.name<<wchar(ToUpper(letter)) <<':';
-         MemSet(&e.size, 0, sizeof(e.size));
-         browser.entries.push_back(e);
-         browser.sb.total_space += browser.entry_height;
-         browser.sb.SetVisibleFlag();
-         browser.ChangeSelection(browser.entries.size()-1);
-         browser.EnsureVisible();
-         app.FileBrowser_ExpandDir(&app, browser);
-         app.RedrawScreen();
+            share.password = txt;
+         if(app.MountSmb(browser, share, false))
+            app.RedrawScreen();
       }
    public:
-      C_prompt(C_client_file_mgr &a, C_mode_file_browser &b): app(a), browser(b){}
+      C_prompt(C_client_file_mgr &a, C_mode_file_browser &b, const S_saved_share &s): app(a), browser(b), share(s), have_address(false){}
    };
-   char buf[1025];
-   int n = C_file::Load1(L"Explorer\\smb.txt", buf, sizeof(buf)-1);
-   buf[n>0 ? n : 0] = 0;
-   Cstr_w initial;
-   initial.FromUtf8(buf);
-   CreateTextEntryMode(*this, TXT_SMB_ADDRESS, new(true) C_prompt(*this, mod), true, 255, initial);
+   S_saved_share share;
+   share.Load();
+   CreateTextEntryMode(*this, TXT_SMB_ADDRESS, new(true) C_prompt(*this, mod, share), true, 255, share.address);
 }
 #endif
 

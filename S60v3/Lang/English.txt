@@ -6,7 +6,8 @@ Cannot read 7z archive. Check the format, encryption and available memory.
 Copy to 7z
 Creating 7z...
 Choose 7z file location:
-7z requires files and solid blocks of 32 MiB or less.
 Zip / 7z
 7z archive created
 No free drive letter
+Mount SMB drive at startup
+Connects to the last SMB drive with the saved password when the program starts.

@@ -24,30 +24,43 @@ The S60 3rd Edition build has the UID of the original X-plore, `0xA0000BCD`, but
 The project in `S60v3` builds X-plore 1.66 for S60 3rd Edition and later with an
 SMB drive and 7z support. It has the UID of the original X-plore, `0xA0000BCD`.
 Uninstall the original and builds with the earlier open-source UID `0xA000B86E`
-first, because all of them install `Xplore.exe`. It needs only libraries that every S60 3rd Edition
-ROM has, not Open C. The Visual Studio and Series 80 projects keep their
-existing features.
+first, because all of them install `Xplore.exe`. It needs only libraries that
+every S60 3rd Edition ROM has, not Open C. The Visual Studio and Series 80
+projects keep their existing features.
 
 - Choose **Menu → Tools → Mount SMB drive**. Enter `host/share` for guest access
   or `user@host/share` for a password prompt. An optional domain and custom TCP
   port are supported, for example `smb://WORKGROUP;user@192.168.1.5:445/Docs`.
-  The last successful address, including any username, is saved in the app's
-  private `Explorer/smb.txt`. The password is never written to this file.
+  Instead of the IP address, `host` can be the computer name. X-plore asks the
+  local network for it by NetBIOS, LLMNR and mDNS, and then the DNS server.
+- The last successful address and its password are filled in the next time.
+  Turn on **Tools → Configuration → Mount SMB drive at startup** to connect by
+  itself when X-plore starts, with the same access point. All of this is saved
+  in the app's private `Explorer/smb.txt`. The password is only scrambled there,
+  not encrypted, so anyone who can read that folder, for example on a memory
+  card, can recover it.
 - One SMB2/3 share appears as **S:** inside X-plore, or a free letter below S
-  down to G. Browse, preview, copy in either direction or open archives there.
-  Use **Tools → Unmount SMB drive** to disconnect. The mount lasts until
-  unmounted or the app exits. Other Symbian apps cannot access this drive.
-  The transport uses IPv4, SMB 2.0.2 to 3.1.1, NTLMSSP and synchronous I/O. A
-  slow server can delay the UI. After about 9 seconds without an answer, or
-  when the connection is lost, the drive reports errors until it is unmounted
-  and mounted again. Remote files must be smaller than 2 GiB. Attribute changes
-  and setting remote timestamps are unsupported.
+  down to G. Browse, preview, copy in either direction or open files and
+  archives there. Use **Tools → Unmount SMB drive** to disconnect. The mount
+  lasts until unmounted or the app exits.
+- Other Symbian apps cannot access this drive. For them, and to play sound and
+  video, X-plore copies the file to a temporary folder. The copy is deleted when
+  the player closes or when you return to X-plore.
+- The transport uses IPv4, SMB 2.0.2 to 3.1.1 and NTLMSSP. While the server does
+  not answer, a window counts the seconds and lets you cancel. After a lost
+  connection the drive connects again when you use it next, and reading a file
+  continues where it stopped. A file that was being written gives an error.
+  Remote files must be smaller than 2 GiB. Attribute changes and setting remote
+  timestamps are unsupported.
 - Open a **.7z** file to browse, view or extract its contents like a ZIP.
   Choose **Menu → Zip / 7z → Copy to 7z** to compress a file, folder or
   selection. Keep the `.7z` suffix. The writer uses independent LZMA streams
   and supports empty files and directories. The reader also handles solid
-  LZMA2 archives. The 64 MiB heap limits individual decoded blocks and input
-  files for creation to 32 MiB. Encrypted and split archives are unsupported.
+  LZMA2 archives, encrypted archives, for which it asks for the password, and
+  split ones, which you open with the part `.7z.001`. X-plore does not create
+  encrypted or split archives. The 64 MiB heap limits the dictionary, and whole
+  blocks with the BCJ2 filter, which must not be encrypted as well. Archives and
+  files must be smaller than 2 GiB.
   The filename limit is 255 UTF-16 code units per relative path. Glyph display
   follows X-plore's normal font settings.
 - The new texts are translated into all 26 languages of X-plore. They are in

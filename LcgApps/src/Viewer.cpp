@@ -532,6 +532,14 @@ bool C_client_viewer::OpenFileForViewing1(const wchar *fname, const wchar *view_
             arch = NULL;
          }
 #endif
+#ifdef XPLORE_SMB7Z
+         Cstr_w local = fname;
+         if(!arch){
+            if(!reinterpret_cast<C_explorer_client*>(this)->MakeLocalCopy(local, true))
+               return true;
+            fname = local;
+         }
+#endif
          if(!arch && SetModeAudioPreview(*this, fname, reinterpret_cast<C_explorer_client*>(this)->config_xplore.audio_volume))
             return true;
       }
@@ -543,6 +551,14 @@ bool C_client_viewer::OpenFileForViewing1(const wchar *fname, const wchar *view_
             fname = arch_sim->GetRealFileName(fname);
             arch = NULL;
          }
+#ifdef XPLORE_SMB7Z
+         Cstr_w local = fname;
+         if(!arch){
+            if(!reinterpret_cast<C_explorer_client*>(this)->MakeLocalCopy(local, true))
+               return true;
+            fname = local;
+         }
+#endif
          if(!arch){
             if(C_client_video_preview::CreateMode(this, fname, reinterpret_cast<C_explorer_client*>(this)->config_xplore.audio_volume))
                return true;

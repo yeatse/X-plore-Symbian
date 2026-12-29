@@ -6,7 +6,8 @@ No se puede leer el archivo 7z. Compruebe el formato, el cifrado y la memoria li
 Copiar a 7z
 Creando 7z...
 Seleccionar situación de 7z:
-Los archivos y bloques sólidos de 7z no pueden superar 32 MiB.
 Zip / 7z
 El archivo 7z se ha creado
 No hay letra de unidad libre
+Conectar unidad SMB al iniciar
+Al iniciar el programa conecta la última unidad SMB con la contraseña guardada.

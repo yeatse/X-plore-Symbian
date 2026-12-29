@@ -6,7 +6,8 @@ Archív 7z nemožno prečítať. Skontrolujte formát, šifrovanie a voľnú pam
 Kopírovať do 7z
 Vytváranie 7z...
 Vyber lokáciu 7z:
-Súbory a súvislé bloky v 7z môžu mať najviac 32 MiB.
 Zip / 7z
 Archív 7z bol vytvorený
 Žiadne voľné písmeno disku
+Pripojiť disk SMB pri spustení
+Pri spustení programu pripojí posledný disk SMB s uloženým heslom.

@@ -120,6 +120,7 @@ public:
          //CONF_KEEP_GPRS = 0x400000,    //keep open gprs connection (no auto-disconnect)
          CONF_ASK_TO_EXIT = 0x800000,
          CONF_VIEWER_FULLSCREEN = 0x1000000,
+         CONF_SMB_AT_STARTUP = 0x2000000,
       };
       enum E_SORT_MODE{
          SORT_BY_NAME,
@@ -516,6 +517,14 @@ protected:
 
 //----------------------------
 
+#ifdef XPLORE_SMB7Z
+   bool preview_copy;         //temporary folder has a file for our own player
+public:
+// Other programs and the media framework cannot read a remote file. For one, copy it and change the name.
+// Returns false after an error, which is shown, or when cancelled.
+   bool MakeLocalCopy(Cstr_w &fn, bool preview);
+   void DeleteLocalCopy();
+#endif
    void DeleteCachePath();
 
 //----------------------------

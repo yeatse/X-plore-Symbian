@@ -4,8 +4,11 @@ MACRO        Z7_ST
 MACRO        Z7_PPMD_SUPPORT
 // abld scans dependencies without the compiler's own CPU macros
 MACRO        __LITTLE_ENDIAN__
-SYSTEMINCLUDE ..\S60v3\port\include \epoc32\include\libc \epoc32\include
+SYSTEMINCLUDE ..\S60v3\deps\7zip\C ..\S60v3\port\include \epoc32\include\libc \epoc32\include
+SOURCEPATH   ..\S60v3\port
+SOURCE       7zDecSdk.c
 SOURCEPATH   ..\S60v3\deps\7zip\C
-SOURCE       7zArcIn.c 7zBuf.c 7zCrc.c 7zCrcOpt.c 7zDec.c 7zStream.c
+SOURCE       7zArcIn.c 7zBuf.c 7zCrc.c 7zCrcOpt.c 7zStream.c
 SOURCE       Bcj2.c Bra.c Bra86.c BraIA64.c Delta.c
+SOURCE       Aes.c Sha256.c
 SOURCE       LzmaEnc.c LzFind.c LzmaDec.c Lzma2Dec.c Ppmd7.c Ppmd7Dec.c

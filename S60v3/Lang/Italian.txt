@@ -6,7 +6,8 @@ Impossibile leggere l'archivio 7z. Controlla formato, cifratura e memoria dispon
 Copia in 7z
 Creazione file 7z...
 Scegli destinazione file 7z:
-File e blocchi solidi 7z non possono superare 32 MiB.
 Zip / 7z
 Archivio 7z creato
 Nessuna lettera di unità libera
+Connetti unità SMB all'avvio
+All'avvio del programma connette l'ultima unità SMB con la password salvata.

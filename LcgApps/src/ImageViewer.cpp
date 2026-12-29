@@ -8,6 +8,10 @@
 #include "Explorer\Main_Explorer.h"
 #endif
 
+#ifdef XPLORE_SMB7Z
+#include "SmbDrive.h"
+#endif
+
 #define IMG_OPEN_IN_THREAD
 
 //----------------------------
@@ -469,7 +473,11 @@ bool C_mode_image_viewer::OpenImage(){
 
 #if defined __SYMBIAN32__ && defined EXPLORER
                               //on Symbian, we can't open file from msgs archive in another thread
-   if(arch)
+   if(arch
+#ifdef XPLORE_SMB7Z
+      || smb::IsPath(filename)
+#endif
+      )
       ThreadProc();
    else
 #endif

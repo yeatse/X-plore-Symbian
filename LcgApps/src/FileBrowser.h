@@ -77,6 +77,10 @@ private:
    void ShowSmbScanError(const wchar *dir);
 #endif
 public:
+#ifdef XPLORE_SMB7Z
+   struct S_saved_share;
+   bool MountSmb(C_mode_file_browser &mod, S_saved_share &share, bool at_startup);
+#endif
    class C_mode_file_browser: public C_mode_list<C_client_file_mgr>, public C_viewer_previous_next{
       virtual C_application_ui &AppForListMode(){ return app; }
       virtual bool IsPixelMode() const{ return true; }
@@ -200,6 +204,9 @@ public:
       dword expand_box_size;
 
       bool timer_need_refresh;
+#ifdef XPLORE_SMB7Z
+      bool timer_mount;       //mount the saved share in next Tick
+#endif
       bool timer_file_details;
       C_smart_ptr<C_image> img_thumbnail;
 
@@ -382,7 +389,8 @@ private:
    C_mode_file_browser &SetModeFileBrowser(C_mode_file_browser::E_MODE mode = C_mode_file_browser::MODE_EXPLORER, bool draw_screen = true, C_mode_file_browser::t_OpenCallback OpenCallback = NULL,
       E_TEXT_ID title = TXT_NULL, const wchar *init_path = NULL, dword op_flags = GETDIR_DIRECTORIES | GETDIR_FILES, const char *ext_filter = NULL, C_file_browser_callback *fbcb = NULL, bool _del_open_cb = false);
    C_mode_file_browser &SetModeFileBrowser_GetSaveFileName(const Cstr_w &proposed_dst_name, C_mode_file_browser::t_OpenCallback OpenCallback, E_TEXT_ID title = TXT_SAVE_AS, const wchar *init_path = NULL, C_file_browser_callback *fbcb = NULL, bool _del_open_cb = false);
-   bool SetModeFileBrowser_Archive(const wchar *filename, const wchar *show_name, const C_zip_package *in_arch = NULL);
+   bool SetModeFileBrowser_Archive(const wchar *filename, const wchar *show_name, const C_zip_package *in_arch = NULL,
+      const wchar *password = NULL);
 
    void FileBrowser_GoToPath(C_mode_file_browser &mod, const wchar *path, bool expand);
 

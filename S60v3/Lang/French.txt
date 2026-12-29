@@ -6,7 +6,8 @@ Impossible de lire l'archive 7z. Vérifiez le format, le chiffrement et la mémo
 Copier dans un 7z
 Création du fichier 7z...
 Choisissez l'emplacement du fichier 7z :
-Les fichiers et blocs solides 7z sont limités à 32 MiB.
 Zip / 7z
 L'archive 7z a été créée
 Aucune lettre de lecteur libre
+Connecter le lecteur SMB au démarrage
+Au démarrage du programme, connecte le dernier lecteur SMB avec le mot de passe enregistré.

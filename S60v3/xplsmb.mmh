@@ -1,10 +1,10 @@
 // libsmb2 and the small layer under it
 OPTION       GCCE -fno-strict-aliasing
 MACRO        HAVE_CONFIG_H
-USERINCLUDE  ..\S60v3\port ..\S60v3\deps\libsmb2\include ..\S60v3\deps\libsmb2\include\smb2 ..\S60v3\deps\libsmb2\lib
+USERINCLUDE  ..\S60v3\port ..\S60v3\deps\libsmb2\include ..\S60v3\deps\libsmb2\include\smb2 ..\S60v3\deps\libsmb2\lib ..\LibSrc\Symbian
 SYSTEMINCLUDE ..\S60v3\port\include \epoc32\include\libc \epoc32\include
 SOURCEPATH   ..\S60v3\port
-SOURCE       net.cpp printf.c
+SOURCE       hostname.cpp net.cpp printf.c
 SOURCEPATH   ..\S60v3\deps\libsmb2\lib
 SOURCE       aes.c aes128ccm.c aes_reference.c alloc.c asn1-ber.c
 SOURCE       errors.c hmac-md5.c hmac.c init.c libsmb2.c md4c.c md5.c ntlmssp.c pdu.c

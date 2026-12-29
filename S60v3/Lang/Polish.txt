@@ -6,7 +6,8 @@ Nie można odczytać archiwum 7z. Sprawdź format, szyfrowanie i wolną pamięć
 Kopiuj do 7z
 Tworzenie 7z...
 Wybierz miejsce do zapisu 7z:
-Pliki i ciągłe bloki w 7z mogą mieć najwyżej 32 MiB.
 Zip / 7z
 Archiwum 7z zostało utworzone
 Brak wolnej litery dysku
+Podłącz dysk SMB przy starcie
+Przy starcie programu podłącza ostatni dysk SMB z zapisanym hasłem.
