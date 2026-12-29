@@ -13,6 +13,9 @@ void XplWaitBegin(void);
 int XplWaitEnd(void);
 // Call often during the work. Opens the window after a second. Returns non-zero once the user cancelled.
 int XplWait(int waited_ms);
+// The same for work that shows its progress. The window has only "cancel" until something calls XplWait
+// after waiting for a second.
+int XplWaitProgress(int waited_ms);
 // Whether the window took the focus from the application since the last call.
 int XplWaitTookFocus(void);
 

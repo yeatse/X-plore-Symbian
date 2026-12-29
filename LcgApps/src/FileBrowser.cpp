@@ -1975,7 +1975,7 @@ bool C_client_file_mgr::CopyFile(C_file &fl_src, const wchar *src_name, const wc
       }
 #ifdef XPLORE_SMB7Z
       read_ok = fl_src.Read(buf, copy_size);
-      if(!read_ok || XplWait(tm-start_time))
+      if(!read_ok || XplWaitProgress(tm-start_time))
          break;
 #else
       fl_src.Read(buf, copy_size);
