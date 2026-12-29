@@ -3413,8 +3413,14 @@ bool C_client_file_mgr::MountSmb(C_mode_file_browser &mod, S_saved_share &share,
 
    Cstr_w error;
    smb::S_address address;
+   XplWaitBegin();
    char letter = address.Parse(share.address) ? smb::Mount(address, share.password, error, share.access_point) : 0;
+   bool cancelled = XplWaitEnd();
    if(!letter){
+      if(cancelled){
+         RedrawScreen();
+         return false;
+      }
       if(!error.Length())
          error = GetText(smb::FreeLetter() ? TXT_ERR_NOT_ENOUGH_MEM : TXT_SMB_NO_LETTER);
       ShowErrorWindow(TXT_ERR_CONNECT_FAIL, error);
