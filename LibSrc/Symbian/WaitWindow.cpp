@@ -21,9 +21,13 @@ class C_window{
    TRequestStatus status;
    int seconds;
 
+   // Without seconds there is only one line, for cancelling.
    void Draw(){
-      TSize size = window.Size();
+      TSize size = device->SizeInPixels();
       TInt line = font->HeightInPixels();
+      TInt top = size.iHeight;
+      size.iHeight = seconds ? line*7/2 : line*2;
+      window.SetExtent(TPoint(0, top-size.iHeight), size);
       TInt base = line/2+font->AscentInPixels();
       window.Invalidate();
       window.BeginRedraw();
@@ -34,12 +38,15 @@ class C_window{
       gc->DrawRect(TRect(size));
       gc->SetBrushStyle(CGraphicsContext::ENullBrush);
       gc->UseFont(font);
-      TBuf<128> text;
-      text.Copy(TPtrC((const TUint16*)wait_window_text(false)).Left(100));
-      text.AppendFormat(_L("  %d"), seconds);
-      gc->DrawText(text, TPoint(line/2, base));
+      if(seconds){
+         TBuf<128> text;
+         text.Copy(TPtrC((const TUint16*)wait_window_text(false)).Left(100));
+         text.AppendFormat(_L("  %d"), seconds);
+         gc->DrawText(text, TPoint(line/2, base));
+         base += line+line/2;
+      }
       TPtrC cancel((const TUint16*)wait_window_text(true));
-      gc->DrawText(cancel, TPoint(size.iWidth-line/2-font->TextWidthInPixels(cancel), base+line+line/2));
+      gc->DrawText(cancel, TPoint(size.iWidth-line/2-font->TextWidthInPixels(cancel), base));
       gc->DiscardFont();
       gc->Deactivate();
       window.EndRedraw();
@@ -48,7 +55,7 @@ class C_window{
 public:
    bool cancelled;
 
-   C_window(): device(NULL), gc(NULL), font(NULL), status(KErrNone), seconds(0), cancelled(false){}
+   C_window(): device(NULL), gc(NULL), font(NULL), status(KErrNone), seconds(-1), cancelled(false){}
    ~C_window(){
       if(status==KRequestPending){
          ws.EventReadyCancel();
@@ -72,7 +79,7 @@ public:
          window.Construct(group, (TUint32)this+1))
          return false;
       TSize screen = device->SizeInPixels();
-      TInt height = font->HeightInPixels()*7/2;
+      TInt height = font->HeightInPixels()*2;
       window.SetExtent(TPoint(0, screen.iHeight-height), TSize(screen.iWidth, height));
       group.SetOrdinalPosition(0);
       window.Activate();
@@ -80,7 +87,7 @@ public:
       return true;
    }
 
-   void Poll(int waited){
+   void Poll(){
       while(status!=KRequestPending){
          User::WaitForRequest(status);
          TWsEvent e;
@@ -93,11 +100,15 @@ public:
             cancelled = true;
          ws.EventReady(&status);
       }
-      if(waited/1000>seconds){
-         seconds = waited/1000;
+   }
+
+   void Show(int s){
+      if(seconds!=s){
+         seconds = s;
          Draw();
       }
    }
+   int Seconds() const{ return seconds; }
 };
 
 C_window *window;
@@ -109,7 +120,7 @@ int depth;
 
 void XplWaitBegin(){ ++depth; }
 
-int XplWait(int waited){
+static int Wait(int waited, bool progress){
    if(!window && waited>=DELAY && !failed){
       window = new C_window;
       if(!window || !window->Open()){
@@ -121,10 +132,18 @@ int XplWait(int waited){
    }
    if(!window)
       return 0;
-   if(!window->cancelled)
-      window->Poll(waited);
+   if(!window->cancelled){
+      window->Poll();
+      if(progress)
+         window->Show(0);
+      else if(waited/1000>window->Seconds())
+         window->Show(waited/1000);
+   }
    return window->cancelled;
 }
+
+int XplWait(int waited){ return Wait(waited, false); }
+int XplWaitProgress(int waited){ return Wait(waited, true); }
 
 int XplWaitTookFocus(){
    bool ret = took_focus;
