@@ -459,14 +459,19 @@ public:
       C_progress_indicator progress;
       C_progress_indicator progress1;
       bool need_update_whole_screen;
+      S_rect rc;
+      const wchar *txt;       //must stay valid while progress is displayed
 
       S_progress_display_help(C_client *t):
          _this(t),
+         txt(NULL),
          need_update_whole_screen(true)
       {}
    };
    void PrepareProgressBarDisplay(E_TEXT_ID title, const wchar *txt, S_progress_display_help &pd, dword progress_total, E_TEXT_ID progress1_text = TXT_NULL);
    static bool DisplayProgressBar(dword pos, void *context);
+                              //draw one line with text on left and percentage on right
+   void DrawProgressText(const S_rect &rc, const wchar *txt, const C_progress_indicator &pi, dword color);
 
 //----------------------------
 
