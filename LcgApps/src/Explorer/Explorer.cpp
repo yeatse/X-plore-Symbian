@@ -2,6 +2,7 @@
 #include <e32std.h>
 #ifdef XPLORE_SMB7Z
 #include <SmbDrive.h>
+#include <WaitWindow.h>
 #endif
 #endif
 #include "..\Main.h"
@@ -673,6 +674,14 @@ void C_explorer_client::DeleteCachePath(){
 
 //----------------------------
 
+#ifdef XPLORE_SMB7Z
+static const C_client *text_source;
+
+static const wchar_t *WaitText(bool cancel){
+   return (const wchar_t*)text_source->GetText(cancel ? TXT_CANCEL : TXT_PLEASE_WAIT);
+}
+#endif
+
 C_explorer_client::C_explorer_client():
    C_client(config_xplore),
    assocs_loaded(false),
@@ -702,6 +711,10 @@ C_explorer_client::~C_explorer_client(){
 
 void C_explorer_client::Construct(){
 
+#ifdef XPLORE_SMB7Z
+   text_source = this;
+   wait_window_text = WaitText;
+#endif
    C_application_ui::Construct(L"Explorer\\");
    if(GetSystemLanguage()==LANG_CHINESE){
       config.app_language = "Chinese";

@@ -6,7 +6,6 @@ Không thể đọc tập tin 7z. Hãy kiểm tra định dạng, mã hóa và b
 Sao chép vào 7z
 Đang tạo tập tin 7z...
 Chọn vị trí tập tin 7z :
-Mỗi tập tin và khối liền trong 7z không được vượt quá 32 MiB.
 Zip / 7z
 Đã tạo tập tin 7z
 Không còn ký tự ổ đĩa trống

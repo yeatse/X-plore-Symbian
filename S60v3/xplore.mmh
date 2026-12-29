@@ -19,7 +19,7 @@ SOURCEPATH    ..\LibSrc\Symbian
 SOURCE        C_file.cpp Directory.cpp GlobalData.cpp Lang.cpp LogMan.cpp Panic.cpp
 SOURCE        SmbDrive.cpp Socket.cpp SymbianAppStart.cpp System.cpp ThreadSymbian.cpp TickCount.cpp
 SOURCE        TimeDateSymbian.cpp IGraph.cpp Skins.cpp SndPlayer.cpp
-SOURCE        TextEditSymbian.cpp
+SOURCE        TextEditSymbian.cpp WaitWindow.cpp
 
 // Image loaders
 SOURCEPATH    ..\LibSrc\ImgLib
@@ -32,7 +32,7 @@ SOURCE        PNG\PngTrans.cpp
 SOURCEPATH    ..\LcgApps\src
 SOURCE        AudioPreview.cpp BtSend.cpp FileBrowser.cpp ImageViewer.cpp Main.cpp
 SOURCE        Parser.cpp ScanDirs.cpp SimpleSoundPlayer.cpp Viewer.cpp
-SOURCE        Explorer\Explorer.cpp Explorer\Rar.cpp Explorer\SevenZip.cpp Explorer\VideoPreview.cpp
+SOURCE        Explorer\Explorer.cpp Explorer\Rar.cpp Explorer\SevenZip.cpp Explorer\SevenZipFolder.cpp Explorer\VideoPreview.cpp
 
 SOURCEPATH    ..\S80\wrap
 SOURCE        AppGraphics.cpp

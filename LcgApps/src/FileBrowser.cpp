@@ -449,7 +449,8 @@ C_client_file_mgr::C_mode_file_browser &C_client_file_mgr::SetModeFileBrowser_Ge
 //----------------------------
 #if defined MAIL || defined EXPLORER
 
-bool C_client_file_mgr::SetModeFileBrowser_Archive(const wchar *arch_name, const wchar *view_name, const C_zip_package *in_arch){
+bool C_client_file_mgr::SetModeFileBrowser_Archive(const wchar *arch_name, const wchar *view_name, const C_zip_package *in_arch,
+   const wchar *password){
 
    C_zip_package *arch = NULL;
    Cstr_w ext = text_utils::GetExtension(arch_name);
@@ -457,14 +458,33 @@ bool C_client_file_mgr::SetModeFileBrowser_Archive(const wchar *arch_name, const
    dword in_arch_file_size = 0;
 #ifdef EXPLORER
 #ifdef XPLORE_SMB7Z
-   if(ext==L"7z"){
-      C_file *fp = CreateFile(arch_name, in_arch);
+   if(ext==L"7z" || ext==L"001"){
+      C_file *fp = ext==L"7z" ? CreateFile(arch_name, in_arch) : OpenSevenZipVolumes(arch_name, in_arch);
       if(!fp)
          return false;
       in_arch_file_size = fp->GetFileSize();
-      arch = CreateSevenZipPackage(arch_name, fp);
+      E_SEVEN_RESULT result;
+      arch = CreateSevenZipPackage(arch_name, fp, password, result);
+      if(result==SEVEN_PASSWORD && !password){
+         class C_prompt: public C_text_entry_callback{
+            C_client_file_mgr &app;
+            Cstr_w name, title;
+            C_smart_ptr<C_zip_package> parent;
+            virtual void TextEntered(const Cstr_w &txt){
+               app.SetModeFileBrowser_Archive(name, title, parent, txt);
+            }
+         public:
+            C_prompt(C_client_file_mgr &a, const wchar *n, const wchar *t, const C_zip_package *p):
+               app(a), name(n), title(t), parent(const_cast<C_zip_package*>(p))
+            {}
+         };
+         CreateTextEntryMode(*this, TXT_ENTER_PASSWORD, new(true) C_prompt(*this, arch_name, view_name, in_arch), true, 128, NULL,
+            TXTED_SECRET);
+         return true;
+      }
       if(!arch){
-         ShowErrorWindow(TXT_ERROR, TXT_7Z_ERROR);
+         if(result!=SEVEN_CANCELLED)
+            ShowErrorWindow(TXT_ERROR, result==SEVEN_PASSWORD ? TXT_INVALID_PASSWORD : TXT_7Z_ERROR);
          return true;
       }
    }else
@@ -1099,13 +1119,6 @@ void C_client_file_mgr::MakeZip(const Cstr_w &fn_, bool move){
          mod_lop.Release();
          return;
       }
-#ifdef XPLORE_SMB7Z
-      if(mod_lop.seven && fl_src.GetFileSize()>32*1024*1024){
-         ShowErrorWindow(TXT_ERROR, TXT_7Z_LIMIT);
-         mod_lop.Release();
-         return;
-      }
-#endif
       fi.filename_utf8.ToUtf8(fi.rel_filename);
                               //change slashes \\ -> /
       for(int j=fi.filename_utf8.Length(); j--; ){
@@ -1558,15 +1571,20 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
          {
 #ifdef XPLORE_SMB7Z
             if(seven){
-               dword size;
-               if(!seven->Add(fl_dst, fn, zip_files[file_index].rel_filename, size)){
+               dword size, pos;
+               C_seven_writer::E_STATUS st = seven->Add(fl_dst, fn, zip_files[file_index].rel_filename, size, pos);
+               if(st==C_seven_writer::FAILED){
                   err_title = TXT_ERR_WRITE;
                   err = fn_dst;
                }else{
-                  progress_1.pos = progress_1.total = size;
-                  progress_2.pos += size;
+                  progress_1.total = size;
+                  progress_2.pos += pos-progress_1.pos;
+                  progress_1.pos = pos;
                   last_prog_1 = -1;
-                  ++file_index;
+                  if(st==C_seven_writer::DONE){
+                     progress_1.pos = 0;
+                     ++file_index;
+                  }
                }
                break;
             }

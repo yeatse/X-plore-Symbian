@@ -313,6 +313,7 @@ static const struct{
    {L"rar", C_client::FILE_TYPE_ARCHIVE},
 #ifdef XPLORE_SMB7Z
    {L"7z", C_client::FILE_TYPE_ARCHIVE},
+   {L"001", C_client::FILE_TYPE_ARCHIVE},   //first part of a split 7z
 #endif
    {L"jar", C_client::FILE_TYPE_ARCHIVE},
 

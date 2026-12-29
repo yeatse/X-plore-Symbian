@@ -8,30 +8,49 @@
 #include <SmartPtr.h>
 #include <TimeDate.h>
 #include "SmbDrive.h"
+#include "WaitWindow.h"
+
+extern "C" int XplSocketFailed(int fd);
+extern "C" void XplReuseAccessPoint(int reuse);
 
 namespace smb{
+
+enum{
+   TIMEOUT = 8,            //seconds
+   SHORT_TIMEOUT = 3,      //seconds for a server that may be gone
+   IDLE_TIME = 15000,      //ms
+   SHORT_IDLE_TIME = 1000, //ms, for calls that cannot be repeated
+   RECONNECT_PAUSE = 5000, //ms, so that one action does not wait for a dead server several times
+};
 
 class C_share: public C_unknown{
 public:
    smb2_context *ctx;
    char letter;
    Cstr_w label;
-   C_share(): ctx(smb2_init_context()), letter(0){}
+   S_address address;
+   Cstr_w password;     //kept in memory only, to connect again
+   dword used;          //time of the last call
+   C_share(): ctx(NULL), letter(0), used(0){}
    ~C_share(){
-      if(letter && Connected())
+      if(letter && Connected()){
+         smb2_set_timeout(ctx, SHORT_TIMEOUT);
          smb2_disconnect_share(ctx);
+      }
       if(ctx)
          smb2_destroy_context(ctx);
    }
    // Nothing after a timeout may wait again, the UI would freeze each time.
    bool Connected() const{
-      return ctx && smb2_get_fd(ctx)>=0 && smb2_get_nterror(ctx)!=int(SMB2_STATUS_IO_TIMEOUT);
+      return ctx && !XplSocketFailed(smb2_get_fd(ctx)) && smb2_get_nterror(ctx)!=int(SMB2_STATUS_IO_TIMEOUT);
    }
 };
 
 // Like the Symbian file session, this mount belongs to X-plore's main thread.
 static C_share *mounted;
 static bool scan_failed;
+static bool connect_failed;
+static dword connect_failed_time;
 
 char Letter(){ return mounted ? mounted->letter : 0; }
 bool IsDrive(char d){ return mounted && ToLower(d)==mounted->letter; }
@@ -106,38 +125,117 @@ char FreeLetter(){
    return 0;
 }
 
-char Mount(const S_address &a, const Cstr_w &password, Cstr_w &error){
-   char letter = FreeLetter();
-   if(mounted || !letter)
-      return 0;
+static bool Connect(C_share &s, int timeout, Cstr_w &error){
+   const S_address &a = s.address;
    smb2_set_random_provider(RandomBytes);
-   C_share *s = new(true) C_share;
-   smb2_context *ctx = s->ctx;
-   if(!ctx){
-      s->Release();
-      return 0;
-   }
-   smb2_set_timeout(ctx, 8);
+   smb2_context *ctx = s.ctx = smb2_init_context();
+   if(!ctx)
+      return false;
+   smb2_set_timeout(ctx, timeout);
    smb2_set_security_mode(ctx, SMB2_NEGOTIATE_SIGNING_ENABLED);
    smb2_set_authentication(ctx, SMB2_SEC_NTLMSSP);
    if(a.domain.Length())
       smb2_set_domain(ctx, a.domain);
-   smb2_set_password(ctx, password.ToUtf8());
+   smb2_set_password(ctx, s.password.ToUtf8());
    if(smb2_connect_share(ctx, a.server, a.share, a.user.Length() ? (const char*)a.user : "Guest")<0){
       error.FromUtf8(smb2_get_error(ctx));
+      return false;
+   }
+   smb2_set_timeout(ctx, TIMEOUT);
+   s.used = GetTickTime();
+   return true;
+}
+
+char Mount(const S_address &a, const Cstr_w &password, Cstr_w &error){
+   char letter = FreeLetter();
+   if(mounted || !letter)
+      return 0;
+   C_share *s = new(true) C_share;
+   s->address = a;
+   s->password = password;
+   XplReuseAccessPoint(false);
+   XplWaitBegin();
+   bool ok = Connect(*s, TIMEOUT, error);
+   XplWaitEnd();
+   if(!ok){
       s->Release();
       return 0;
    }
    s->letter = letter;
    s->label<<L"SMB  " <<a.share.FromUtf8() <<L" @ " <<a.server.FromUtf8();
    mounted = s;
+   connect_failed = false;
    return letter;
 }
 
+// Open files keep the old share until they need the new one.
+static bool Reconnect(){
+   if(connect_failed && GetTickTime()-connect_failed_time<RECONNECT_PAUSE)
+      return false;
+   connect_failed = true;
+   if(!XplWait(0)){
+      smb2_close_context(mounted->ctx);
+      C_share *s = new(true) C_share;
+      s->address = mounted->address;
+      s->password = mounted->password;
+      XplReuseAccessPoint(true);
+      Cstr_w error;
+      if(Connect(*s, SHORT_TIMEOUT, error)){
+         s->letter = mounted->letter;
+         s->label = mounted->label;
+         mounted->Release();
+         mounted = s;
+         connect_failed = false;
+         return true;
+      }
+      s->Release();
+   }
+   connect_failed_time = GetTickTime();
+   return false;
+}
+
+// One use of the drive. Next() connects again when necessary. In a loop it allows a second attempt,
+// but only after the connection was lost. What may not happen twice calls it once, and says so.
+class C_call{
+   int attempts;
+   dword idle_time;
+   bool CheckIdle(){
+      if(!mounted->Connected())
+         return false;
+      if(GetTickTime()-mounted->used<idle_time)
+         return true;
+      smb2_set_timeout(mounted->ctx, SHORT_TIMEOUT);
+      bool ok = !smb2_echo(mounted->ctx) && mounted->Connected();
+      smb2_set_timeout(mounted->ctx, TIMEOUT);
+      return ok;
+   }
+public:
+   C_call(bool once = false): attempts(0), idle_time(once ? SHORT_IDLE_TIME : IDLE_TIME){ XplWaitBegin(); }
+   ~C_call(){
+      if(mounted)
+         mounted->used = GetTickTime();
+      if(XplWaitEnd()){
+         connect_failed = true;
+         connect_failed_time = GetTickTime();
+      }
+   }
+   bool Next(){
+      if(!mounted)
+         return false;
+      switch(attempts++){
+      case 0: return CheckIdle() || Reconnect();
+      case 1: return !mounted->Connected() && Reconnect();
+      default: return false;
+      }
+   }
+};
+
 void Unmount(){
    if(mounted){
+      XplWaitBegin();
       mounted->Release();
       mounted = NULL;
+      XplWaitEnd();
    }
 }
 
@@ -211,7 +309,10 @@ public:
 };
 
 C_scan *Scan(const wchar *path){
-   smb2dir *dir = mounted->Connected() && ValidPath(path) ? smb2_opendir(mounted->ctx, Relative(path)) : NULL;
+   smb2dir *dir = NULL;
+   if(ValidPath(path))
+      for(C_call call; !dir && call.Next(); )
+         dir = smb2_opendir(mounted->ctx, Relative(path));
    if(!dir){
       scan_failed = true;
       return NULL;
@@ -228,27 +329,35 @@ bool TakeScanError(){
 bool Connected(){ return mounted && mounted->Connected(); }
 
 bool Stat(const wchar *path, dword *attributes, S_date_time *time){
-   smb2_stat_64 st;
-   if(!mounted->Connected() || !ValidPath(path) || smb2_stat(mounted->ctx, Relative(path), &st))
+   if(!ValidPath(path))
       return false;
-   Metadata(st, attributes, time);
-   return true;
+   for(C_call call; call.Next(); ){
+      smb2_stat_64 st;
+      if(!smb2_stat(mounted->ctx, Relative(path), &st)){
+         Metadata(st, attributes, time);
+         return true;
+      }
+   }
+   return false;
 }
 
 bool Delete(const wchar *path, bool directory){
    Cstr_c name = Relative(path);
-   if(!mounted->Connected() || !ValidPath(path) || !name.Length())
+   C_call call(true);
+   if(!ValidPath(path) || !name.Length() || !call.Next())
       return false;
    return !(directory ? smb2_rmdir(mounted->ctx, name) : smb2_unlink(mounted->ctx, name));
 }
 
 bool Rename(const wchar *from, const wchar *to){
-   return mounted->Connected() && ValidPath(from) && ValidPath(to) &&
+   C_call call(true);
+   return ValidPath(from) && ValidPath(to) && call.Next() &&
       !smb2_rename(mounted->ctx, Relative(from), Relative(to));
 }
 
 bool MakeDirectory(const wchar *path, bool allow_existing){
-   if(!mounted->Connected() || !ValidPath(path))
+   C_call call(true);
+   if(!ValidPath(path) || !call.Next())
       return false;
    int result = smb2_mkdir(mounted->ctx, Relative(path));
    if(!result)
@@ -272,17 +381,23 @@ static void StoreSize(C_dir::S_size *size, uint64_t bytes){
 }
 
 bool Space(C_dir::S_size *total, C_dir::S_size *available){
-   struct smb2_statvfs st;
-   if(!mounted->Connected() || smb2_statvfs(mounted->ctx, "", &st))
-      return false;
-   StoreSize(total, st.f_blocks*st.f_bsize);
-   StoreSize(available, st.f_bavail*st.f_bsize);
-   return true;
+   for(C_call call; call.Next(); ){
+      struct smb2_statvfs st;
+      if(!smb2_statvfs(mounted->ctx, "", &st)){
+         StoreSize(total, st.f_blocks*st.f_bsize);
+         StoreSize(available, st.f_bavail*st.f_bsize);
+         return true;
+      }
+   }
+   return false;
 }
 
 class C_remote_file: public C_file::C_file_base{
    C_smart_ptr<C_share> share;
    smb2fh *handle;
+   Cstr_w path;
+   bool time_known;     //only for files that need more than one read
+   uint64_t mtime, mtime_nsec;
    C_file::E_FILE_MODE mode;
    dword length, pos, start, count;   //start and count of bytes in buffer, read ahead or not written yet
    C_file::E_WRITE_STATUS status;
@@ -302,19 +417,53 @@ class C_remote_file: public C_file::C_file_base{
       }
       return status;
    }
+   void CloseHandle(){
+      if(handle && share->Connected())
+         smb2_close(share->ctx, handle);
+      handle = NULL;
+   }
+   // Continues on a new connection, unless the file has changed.
+   bool Reopen(){
+      CloseHandle();
+      share = mounted;
+      handle = smb2_open(share->ctx, Relative(path), O_RDONLY);
+      smb2_stat_64 st;
+      if(!handle || smb2_fstat(share->ctx, handle, &st))
+         return false;
+      if(st.smb2_size==length && (!time_known || (st.smb2_mtime==mtime && st.smb2_mtime_nsec==mtime_nsec)))
+         return true;
+      CloseHandle();
+      return false;
+   }
+   int Fill(){
+      for(C_call call; call.Next(); ){
+         if((&*share==mounted && handle) || Reopen()){
+            smb2_stat_64 st;
+            if(!time_known && length>sizeof(buffer) && !smb2_fstat(share->ctx, handle, &st)){
+               mtime = st.smb2_mtime;
+               mtime_nsec = st.smb2_mtime_nsec;
+               time_known = true;
+            }
+            int got = smb2_pread(share->ctx, handle, buffer, Min(length-pos, dword(sizeof(buffer))), pos);
+            if(got>0)
+               return got;
+         }
+      }
+      return 0;
+   }
    C_file::E_WRITE_STATUS SendBuffer(){
       dword n = count;
       count = 0;
       return Send(buffer, n, start);
    }
 public:
-   C_remote_file(smb2fh *fh, C_file::E_FILE_MODE m, dword size):
-      share(mounted), handle(fh), mode(m), length(size), pos(0), start(0), count(0), status(C_file::WRITE_OK){}
+   C_remote_file(smb2fh *fh, const wchar *p, C_file::E_FILE_MODE m, dword size):
+      share(mounted), handle(fh), path(p), time_known(false), mtime(0), mtime_nsec(0), mode(m), length(size), pos(0), start(0), count(0), status(C_file::WRITE_OK){}
    ~C_remote_file(){
+      C_call call;
       if(mode==C_file::FILE_WRITE)
          SendBuffer();
-      if(share->Connected())
-         smb2_close(share->ctx, handle);
+      CloseHandle();
    }
    virtual C_file::E_FILE_MODE GetMode() const{ return mode; }
    virtual dword GetFileSize() const{ return length; }
@@ -334,10 +483,8 @@ public:
          if(pos==length)
             return false;
          if(pos<start || pos-start>=count){
-            if(!share->Connected())
-               return false;
-            int got = smb2_pread(share->ctx, handle, buffer, Min(length-pos, dword(sizeof(buffer))), pos);
-            if(got<=0)
+            int got = Fill();
+            if(!got)
                return false;
             start = pos;
             count = got;
@@ -353,6 +500,7 @@ public:
    virtual C_file::E_WRITE_STATUS Write(const void *src, dword n){
       if(mode!=C_file::FILE_WRITE || n>0x7fffffff-pos)
          return C_file::WRITE_FAIL;
+      C_call call;
       if(pos!=start+count || n>sizeof(buffer)-count)
          SendBuffer();
       if(n>=sizeof(buffer))
@@ -370,6 +518,7 @@ public:
       return status;
    }
    virtual C_file::E_WRITE_STATUS WriteFlush(){
+      C_call call;
       if(!SendBuffer() && (!share->Connected() || smb2_fsync(share->ctx, handle)))
          status = C_file::WRITE_FAIL;
       return status;
@@ -377,7 +526,7 @@ public:
 };
 
 C_file::C_file_base *Open(const wchar *path, dword flags){
-   if(!mounted->Connected() || !ValidPath(path))
+   if(!ValidPath(path))
       return NULL;
    C_file::E_FILE_MODE mode = C_file::E_FILE_MODE(flags&0xff);
    int access = O_RDONLY;
@@ -389,22 +538,19 @@ C_file::C_file_base *Open(const wchar *path, dword flags){
          access |= O_CREAT|O_TRUNC;
    }else if(mode!=C_file::FILE_READ)
       return NULL;
-   smb2_context *ctx = mounted->ctx;
-   smb2fh *fh = smb2_open(ctx, Relative(path), access);
-   if(!fh)
-      return NULL;
-   dword length = 0;
-   if(!(access&O_TRUNC)){
+   for(C_call call; call.Next(); ){
+      smb2_context *ctx = mounted->ctx;
+      smb2fh *fh = smb2_open(ctx, Relative(path), access);
+      if(!fh)
+         continue;
       // SEEK_END uses the length from SMB CREATE. Reads use explicit offsets.
-      int64_t end = smb2_lseek(ctx, fh, 0, SEEK_END, NULL);
-      if(end<0 || end>0x7fffffff){
-         if(mounted->Connected())
-            smb2_close(ctx, fh);
-         return NULL;
-      }
-      length = dword(end);
+      int64_t length = access&O_TRUNC ? 0 : smb2_lseek(ctx, fh, 0, SEEK_END, NULL);
+      if(length>=0 && length<=0x7fffffff)
+         return new(true) C_remote_file(fh, path, mode, dword(length));
+      if(mounted->Connected())
+         smb2_close(ctx, fh);
    }
-   return new(true) C_remote_file(fh, mode, length);
+   return NULL;
 }
 
 }

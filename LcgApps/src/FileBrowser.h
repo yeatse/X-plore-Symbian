@@ -382,7 +382,8 @@ private:
    C_mode_file_browser &SetModeFileBrowser(C_mode_file_browser::E_MODE mode = C_mode_file_browser::MODE_EXPLORER, bool draw_screen = true, C_mode_file_browser::t_OpenCallback OpenCallback = NULL,
       E_TEXT_ID title = TXT_NULL, const wchar *init_path = NULL, dword op_flags = GETDIR_DIRECTORIES | GETDIR_FILES, const char *ext_filter = NULL, C_file_browser_callback *fbcb = NULL, bool _del_open_cb = false);
    C_mode_file_browser &SetModeFileBrowser_GetSaveFileName(const Cstr_w &proposed_dst_name, C_mode_file_browser::t_OpenCallback OpenCallback, E_TEXT_ID title = TXT_SAVE_AS, const wchar *init_path = NULL, C_file_browser_callback *fbcb = NULL, bool _del_open_cb = false);
-   bool SetModeFileBrowser_Archive(const wchar *filename, const wchar *show_name, const C_zip_package *in_arch = NULL);
+   bool SetModeFileBrowser_Archive(const wchar *filename, const wchar *show_name, const C_zip_package *in_arch = NULL,
+      const wchar *password = NULL);
 
    void FileBrowser_GoToPath(C_mode_file_browser &mod, const wchar *path, bool expand);
 

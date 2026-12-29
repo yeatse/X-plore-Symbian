@@ -6,7 +6,6 @@ host/paylaşım və ya istifadəçi@host/paylaşım daxil edin. Şifrəni ayrıc
 7z-ə köçür
 7z arxiv yaradılır...
 7z arxivin yerləşəcəyi yer:
-7z üçün hər fayl və bütöv blok ən çox 32 MiB ola bilər.
 Zip / 7z
 7z arxiv yaradıldı
 Boş disk hərfi yoxdur

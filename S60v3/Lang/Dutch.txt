@@ -6,7 +6,6 @@ Kan 7z-archief niet lezen. Controleer het formaat, de codering en het vrije gehe
 Kopieer naar 7z
 7z maken...
 Kies 7z-bestandslocatie:
-Bestanden en solide blokken in 7z mogen maximaal 32 MiB zijn.
 Zip / 7z
 7z-bestand is aangemaakt
 Geen vrije schijfletter

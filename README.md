@@ -24,7 +24,8 @@ The S60 3rd Edition build has the UID of the original X-plore, `0xA0000BCD`, but
 The project in `S60v3` builds X-plore 1.66 for S60 3rd Edition and later with an
 SMB drive and 7z support. It has the UID of the original X-plore, `0xA0000BCD`.
 Uninstall the original and builds with the earlier open-source UID `0xA000B86E`
-first, because all of them install `Xplore.exe`. It needs only libraries that every S60 3rd Edition
+first, because all of them install `Xplore.exe`. It needs only libraries that
+every S60 3rd Edition
 ROM has, not Open C. The Visual Studio and Series 80 projects keep their
 existing features.
 
@@ -37,17 +38,21 @@ existing features.
   down to G. Browse, preview, copy in either direction or open archives there.
   Use **Tools → Unmount SMB drive** to disconnect. The mount lasts until
   unmounted or the app exits. Other Symbian apps cannot access this drive.
-  The transport uses IPv4, SMB 2.0.2 to 3.1.1, NTLMSSP and synchronous I/O. A
-  slow server can delay the UI. After about 9 seconds without an answer, or
-  when the connection is lost, the drive reports errors until it is unmounted
-  and mounted again. Remote files must be smaller than 2 GiB. Attribute changes
+  The transport uses IPv4, SMB 2.0.2 to 3.1.1 and NTLMSSP. While the server does
+  not answer, a window counts the seconds and lets you cancel. After a lost
+  connection the drive connects again when you use it next, and reading a file
+  continues where it stopped. A file that was being written gives an error. The
+  password for connecting again is kept in memory until the drive is unmounted. Remote files must be smaller than 2 GiB. Attribute changes
   and setting remote timestamps are unsupported.
 - Open a **.7z** file to browse, view or extract its contents like a ZIP.
   Choose **Menu → Zip / 7z → Copy to 7z** to compress a file, folder or
   selection. Keep the `.7z` suffix. The writer uses independent LZMA streams
   and supports empty files and directories. The reader also handles solid
-  LZMA2 archives. The 64 MiB heap limits individual decoded blocks and input
-  files for creation to 32 MiB. Encrypted and split archives are unsupported.
+  LZMA2 archives, encrypted archives, for which it asks for the password, and
+  split ones, which you open with the part `.7z.001`. X-plore does not create
+  encrypted or split archives. The 64 MiB heap limits the dictionary, and whole
+  blocks with the BCJ2 filter, which must not be encrypted as well. Archives and
+  files must be smaller than 2 GiB.
   The filename limit is 255 UTF-16 code units per relative path. Glyph display
   follows X-plore's normal font settings.
 - The new texts are translated into all 26 languages of X-plore. They are in

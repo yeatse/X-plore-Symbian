@@ -1,9 +1,11 @@
 #include <e32std.h>
 #include <es_sock.h>
 #include <in_sock.h>
+#include <commdbconnpref.h>
 #include <stdlib.h>
 #include <string.h>
 #include "net.h"
+#include "WaitWindow.h"
 
 namespace {
 
@@ -11,16 +13,30 @@ const TInt BUFFER_SIZE = 32*1024;
 const TInt WRITE_TIMEOUT = 8000;
 const TInt RESOLVE_TIMEOUT = 15000;
 
+const TInt WAIT_SLICE = 200;
+
+TInt waited;   //time since the network last answered
+
 // Waits only for its own requests, so it can be called under an active scheduler.
-TBool WaitFor(TRequestStatus &status, RTimer &timer, TInt ms){
-   TRequestStatus expired;
-   timer.After(expired, ms*1000);
-   User::WaitForRequest(status, expired);
-   if(status==KRequestPending)
-      return EFalse;
-   timer.Cancel();
-   User::WaitForRequest(expired);
-   return ETrue;
+// Fails with KErrTimedOut, or with KErrCancel from the user. The request is then still pending.
+TInt WaitFor(TRequestStatus &status, RTimer &timer, TInt ms){
+   while(ms>0){
+      TInt slice = Min(ms, WAIT_SLICE);
+      TRequestStatus expired;
+      timer.After(expired, slice*1000);
+      User::WaitForRequest(status, expired);
+      if(status!=KRequestPending){
+         timer.Cancel();
+         User::WaitForRequest(expired);
+         waited = 0;
+         return KErrNone;
+      }
+      ms -= slice;
+      waited += slice;
+      if(XplWait(waited))
+         return KErrCancel;
+   }
+   return KErrTimedOut;
 }
 
 struct S_socket{
@@ -32,13 +48,7 @@ struct S_socket{
    TInt pos, count;
    TUint8 *in, *out;
 
-   TBool Wait(TInt ms){
-      if(ms<0){
-         User::WaitForRequest(status);
-         return ETrue;
-      }
-      return WaitFor(status, timer, ms);
-   }
+   TInt Wait(TInt ms){ return WaitFor(status, timer, ms<0 ? KMaxTInt : ms); }
 };
 
 S_socket *sockets[4];
@@ -49,6 +59,8 @@ struct S_network{
    RConnection connection;
 };
 S_network *network;
+TUint32 last_iap;    //access point of the last connection
+TBool reuse_iap;
 
 void CloseNetworkIfUnused(){
    for(TUint i=0; i<sizeof(sockets)/sizeof(*sockets); ++i)
@@ -72,7 +84,18 @@ TInt OpenNetwork(){
       return KErrNoMemory;
    TInt err = network->serv.Connect();
    if(!err && !network->connection.Open(network->serv)){
-      err = network->connection.Start();
+      err = KErrNotFound;
+      if(reuse_iap && last_iap){
+         TCommDbConnPref pref;
+         pref.SetIapId(last_iap);
+         pref.SetDialogPreference(ECommDbDialogPrefDoNotPrompt);
+         pref.SetDirection(ECommDbConnectionDirectionOutgoing);
+         err = network->connection.Start(pref);
+      }
+      if(err)
+         err = network->connection.Start();
+      if(err || network->connection.GetIntSetting(_L("IAP\\Id"), last_iap))
+         last_iap = 0;
       if(err)
          network->connection.Close();
       if(err!=KErrCancel)
@@ -117,7 +140,7 @@ TInt Resolve(const THostName &name, TInetAddr &addr){
       TNameEntry entry;
       TRequestStatus status;
       resolver.GetByName(name, entry, status);
-      if(!WaitFor(status, timer, RESOLVE_TIMEOUT)){
+      if(WaitFor(status, timer, RESOLVE_TIMEOUT)){
          resolver.Cancel();
          User::WaitForRequest(status);
       }
@@ -215,8 +238,14 @@ int poll(struct pollfd *p, unsigned count, int timeout){
    }
    p->revents = 0;
    if(s->connecting){
-      if(!s->Wait(timeout))
+      TInt wait = s->Wait(timeout);
+      if(wait==KErrTimedOut)
          return 0;
+      if(wait){
+         s->sock.CancelConnect();
+         User::WaitForRequest(s->status);
+         s->status = wait;
+      }
       s->connecting = EFalse;
       s->error = MapError(s->status.Int());
    }
@@ -224,7 +253,8 @@ int poll(struct pollfd *p, unsigned count, int timeout){
       TPtr8 data(s->in, BUFFER_SIZE);
       TSockXfrLength len;
       s->sock.RecvOneOrMore(data, 0, s->status, len);
-      if(!s->Wait(timeout)){
+      TInt wait = s->Wait(timeout);
+      if(wait){
          // A request left behind would complete into the active scheduler.
          s->sock.CancelRecv();
          User::WaitForRequest(s->status);
@@ -236,6 +266,8 @@ int poll(struct pollfd *p, unsigned count, int timeout){
          s->eof = ETrue;
       else if(err && err!=KErrCancel)
          s->error = MapError(err);
+      if(wait==KErrCancel)
+         s->error = MapError(wait);
    }
    if(s->error)
       p->revents |= POLLERR;
@@ -276,7 +308,7 @@ ssize_t writev(int fd, const struct iovec *iov, int count){
    }
    if(!s->error && total){
       s->sock.Write(TPtrC8(s->out, total), s->status);
-      if(!s->Wait(WRITE_TIMEOUT)){
+      if(s->Wait(WRITE_TIMEOUT)){
          s->sock.CancelWrite();
          User::WaitForRequest(s->status);
          if(s->status!=KErrNone)
@@ -290,6 +322,12 @@ ssize_t writev(int fd, const struct iovec *iov, int count){
    }
    return total;
 }
+
+int XplSocketFailed(int fd){
+   return fd<0 || fd>=int(sizeof(sockets)/sizeof(*sockets)) || !sockets[fd] || sockets[fd]->error || sockets[fd]->eof;
+}
+
+void XplReuseAccessPoint(int reuse){ reuse_iap = reuse; }
 
 int getsockopt(int fd, int, int, void *value, socklen_t*){
    S_socket *s = Get(fd);

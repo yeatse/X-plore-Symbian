@@ -6,7 +6,6 @@ Syötä palvelin/jako tai käyttäjä@palvelin/jako. Syötä salasana erikseen.
 Lisää 7z-arkistoon
 7z-arkistoa luodaan...
 Valitse 7z-arkiston sijainti:
-7z-arkiston tiedostot ja yhtenäiset lohkot saavat olla enintään 32 MiB.
 Zip / 7z
 7z-arkisto luotiin
 Ei vapaata asematunnusta
