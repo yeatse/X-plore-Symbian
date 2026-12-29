@@ -1,0 +1,12 @@
+Conectare unitate SMB
+Deconectare unitate SMB
+[nume@]server/partajare
+Introduceţi server/partajare sau utilizator@server/partajare. Introduceţi parola separat.
+Arhiva 7z nu poate fi citită. Verificaţi formatul, criptarea şi memoria liberă.
+Copiere în 7z
+Creare 7z...
+Alegeţi localizarea fişierului 7z:
+Fişierele şi blocurile solide 7z pot avea cel mult 32 MiB.
+Zip / 7z
+Arhiva 7z a fost creată
+Nicio literă de unitate liberă

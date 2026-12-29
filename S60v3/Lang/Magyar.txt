@@ -1,0 +1,12 @@
+SMB meghajtó csatolása
+SMB meghajtó leválasztása
+[név@]gép/megosztás
+Adja meg: gép/megosztás vagy felhasználó@gép/megosztás. A jelszót külön kell megadni.
+A 7z fájl nem olvasható. Ellenőrizze a formátumot, a titkosítást és a szabad memóriát.
+Másolás 7z fájlba
+7z fájl létrehozása...
+Új 7z fájl helye:
+A 7z fájljai és tömör blokkjai legfeljebb 32 MiB méretűek lehetnek.
+Zip / 7z
+A 7z fájl létrejött
+Nincs szabad meghajtóbetűjel

@@ -1,0 +1,3 @@
+# cmd and the 3rd Edition MakeSIS need CRLF
+*.bat text eol=crlf
+*.pkg text eol=crlf

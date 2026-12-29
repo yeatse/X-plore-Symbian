@@ -16,6 +16,7 @@ public:
    enum E_TYPE{
       TYPE_ZIP,
       TYPE_RAR,
+      TYPE_7Z,
    };
 
 //----------------------------

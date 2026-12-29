@@ -1,0 +1,12 @@
+Yhdistä SMB-asema
+Katkaise SMB-asema
+[nimi@]palvelin/jako
+Syötä palvelin/jako tai käyttäjä@palvelin/jako. Syötä salasana erikseen.
+7z-arkistoa ei voi lukea. Tarkista muoto, salaus ja vapaa muisti.
+Lisää 7z-arkistoon
+7z-arkistoa luodaan...
+Valitse 7z-arkiston sijainti:
+7z-arkiston tiedostot ja yhtenäiset lohkot saavat olla enintään 32 MiB.
+Zip / 7z
+7z-arkisto luotiin
+Ei vapaata asematunnusta

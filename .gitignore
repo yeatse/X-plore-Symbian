@@ -2,3 +2,6 @@ S80/sis/
 S80/.wine-build.*
 S80/ABLD.BAT
 S80/ABLD.BAT
+S60v3/out/
+S60v3/deps/
+S60v3/ABLD.BAT

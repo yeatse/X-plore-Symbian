@@ -1,0 +1,12 @@
+Mount SMB drive
+Unmount SMB drive
+[user@]host/share
+Enter host/share or user@host/share. Enter the password separately.
+Cannot read 7z archive. Check the format, encryption and available memory.
+Copy to 7z
+Creating 7z...
+Choose 7z file location:
+7z requires files and solid blocks of 32 MiB or less.
+Zip / 7z
+7z archive created
+No free drive letter

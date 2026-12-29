@@ -1,0 +1,12 @@
+SMB sürücüsünü bağla
+SMB sürücüsünü ayır
+[ad@]sunucu/paylaşım
+sunucu/paylaşım veya kullanıcı@sunucu/paylaşım girin. Şifreyi ayrıca girin.
+7z arşivi okunamıyor. Biçimi, şifrelemeyi ve boş belleği kontrol edin.
+7z'ye kopyala
+7z oluşturuluyor...
+7z dosyasının kaydedileceği yer:
+7z içindeki dosyalar ve bitişik bloklar en fazla 32 MiB olabilir.
+Zip / 7z
+7z arşivi oluşturuldu
+Boş sürücü harfi yok

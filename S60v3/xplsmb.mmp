@@ -1,0 +1,4 @@
+TARGET       xplsmb.lib
+TARGETTYPE   lib
+ALWAYS_BUILD_AS_ARM
+#include "xplsmb.mmh"

@@ -1,0 +1,62 @@
+// Everything the S60 3rd Edition and later builds share
+MACRO         XPLORE_SMB7Z
+MACRO         S60
+MACRO         EXPLORER
+MACRO         __SYMBIAN_3RD__
+MACRO         _3RD
+
+// Platform library (LibSrc/Symbian + LibSrc/Common)
+SOURCEPATH    ..\LibSrc\Common
+SOURCE        Base64.cpp Bits.cpp C_file_base.cpp C_math.cpp C_vector.cpp Cstr.cpp
+SOURCE        Fixed.cpp Md5.cpp Memory.cpp Network.cpp Profiler.cpp QuickSort.cpp RndGen.cpp
+SOURCE        SocketBase.cpp TextUtils.cpp Thread.cpp TimeDate.cpp TinyEncrypt.cpp Xml.cpp
+SOURCE        ZipCreate.cpp ZipRawFile.cpp ZipRead.cpp Graphics.cpp Image.cpp
+SOURCE        SoundBase.cpp SoundMixer.cpp Config.cpp Mode.cpp
+SOURCEPATH    ..\LibSrc\Common\UserInterface
+SOURCE        About.cpp FatalError.cpp FormattedMessage.cpp InfoMessage.cpp MultiQuestion.cpp
+SOURCE        Question.cpp TextEdit.cpp TextEntry.cpp UserInterface.cpp
+SOURCEPATH    ..\LibSrc\Symbian
+SOURCE        C_file.cpp Directory.cpp GlobalData.cpp Lang.cpp LogMan.cpp Panic.cpp
+SOURCE        SmbDrive.cpp Socket.cpp SymbianAppStart.cpp System.cpp ThreadSymbian.cpp TickCount.cpp
+SOURCE        TimeDateSymbian.cpp IGraph.cpp Skins.cpp SndPlayer.cpp
+SOURCE        TextEditSymbian.cpp
+
+// Image loaders
+SOURCEPATH    ..\LibSrc\ImgLib
+SOURCE        BMP\ImgLoadBMP.cpp GIF\ImgLoadGIF.cpp ICO\ImgLoadICO.cpp JPG\ImgLoadJPG.cpp
+SOURCE        PCX\ImgLoadPCX.cpp PNG\ImgLoadPNG.cpp PNG\Png.cpp PNG\PngError.cpp PNG\PngMem.cpp
+SOURCE        PNG\PngRead.cpp PNG\Pngrio.cpp PNG\Pngrtran.cpp PNG\Pngrutil.cpp PNG\PngSet.cpp
+SOURCE        PNG\PngTrans.cpp
+
+// The application
+SOURCEPATH    ..\LcgApps\src
+SOURCE        AudioPreview.cpp BtSend.cpp FileBrowser.cpp ImageViewer.cpp Main.cpp
+SOURCE        Parser.cpp ScanDirs.cpp SimpleSoundPlayer.cpp Viewer.cpp
+SOURCE        Explorer\Explorer.cpp Explorer\Rar.cpp Explorer\SevenZip.cpp Explorer\VideoPreview.cpp
+
+SOURCEPATH    ..\S80\wrap
+SOURCE        AppGraphics.cpp
+
+SOURCEPATH    ..\LcgApps\src\Icon\Explorer
+START RESOURCE resources.rss
+TARGET Xplore.rsc
+TARGETPATH resource\apps
+END
+START RESOURCE resources_reg.rss
+TARGET Xplore_reg.rsc
+TARGETPATH private\10003a3f\import\apps
+END
+
+USERINCLUDE   ..\Include ..\S60v3\deps\7zip\C ..\S60v3\deps\libsmb2\include ..\LibSrc\Symbian ..\LibSrc\Common ..\LcgApps\src ..\LcgApps\src\Explorer
+SYSTEMINCLUDE ..\S60v3\port\include \epoc32\include \epoc32\include\libc
+
+LIBRARY       euser.lib apparc.lib cone.lib eikcore.lib eikcoctl.lib ws32.lib bitgdi.lib fbscli.lib
+LIBRARY       efsrv.lib bafl.lib gdi.lib hal.lib msgs.lib insock.lib esock.lib ezlib.lib commdb.lib
+LIBRARY       apgrfx.lib sdpagent.lib sdpdatabase.lib btextnotifiers.lib bluetooth.lib
+LIBRARY       mediaclientaudio.lib mediaclientaudiostream.lib cntmodel.lib fepbase.lib irobex.lib
+LIBRARY       securesocket.lib charconv.lib estor.lib etext.lib estlib.lib ptiEngine.lib
+LIBRARY       avkon.lib aknskins.lib hwrmlightclient.lib etel3rdparty.lib eikctl.lib centralrepository.lib
+LIBRARY       remconinterfacebase.lib remconcoreapi.lib mediaclientvideo.lib featdiscovery.lib ecom.lib
+STATICLIBRARY xpl7z.lib xplsmb.lib
+LIBRARY       random.lib
+LIBRARY       apmime.lib irda.lib calinterimapi.lib aknswallpaperutils.lib

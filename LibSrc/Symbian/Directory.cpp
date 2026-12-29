@@ -10,6 +10,9 @@
 #include <Util.h>
 #include <C_file.h>
 #include <TimeDate.h>
+#ifdef XPLORE_SMB7Z
+#include "SmbDrive.h"
+#endif
 
 RFs &InitFileSession(RFs &file_session);
 void CloseFileSession(RFs &file_session);
@@ -29,6 +32,10 @@ static dword GetDriveMask(){
       }
    }
    CloseFileSession(file_session);
+#ifdef XPLORE_SMB7Z
+   if(smb::Letter())
+      mask |= 1UL << (smb::Letter()-'a');
+#endif
    return mask;
 }
 
@@ -60,6 +67,12 @@ dword C_dir::GetAvailableDrives(){
 //----------------------------
 
 bool C_dir::GetDriveName(char drive_letter, Cstr_w &name){
+#ifdef XPLORE_SMB7Z
+   if(smb::IsDrive(drive_letter)){
+      name = smb::Label();
+      return true;
+   }
+#endif
 
    RFs file_session;
    RFs &fs = InitFileSession(file_session);
@@ -82,6 +95,10 @@ bool C_dir::GetDriveName(char drive_letter, Cstr_w &name){
 //----------------------------
 
 C_dir::E_DRIVE_TYPE C_dir::GetDriveType(char drive_letter){
+#ifdef XPLORE_SMB7Z
+   if(smb::IsDrive(drive_letter))
+      return DRIVE_REMOTE;
+#endif
 
    RFs file_session;
    RFs &fs = InitFileSession(file_session);
@@ -107,6 +124,10 @@ C_dir::E_DRIVE_TYPE C_dir::GetDriveType(char drive_letter){
 //----------------------------
 
 bool C_dir::GetDriveSpace(char drive_letter, S_size *total, S_size *free){
+#ifdef XPLORE_SMB7Z
+   if(smb::IsDrive(drive_letter))
+      return smb::Space(total, free);
+#endif
 
    RFs file_session;
    RFs &fs = InitFileSession(file_session);
@@ -140,6 +161,10 @@ bool C_dir::GetDriveSpace(char drive_letter, S_size *total, S_size *free){
 //----------------------------
 
 bool C_dir::MakeDirectory(const wchar *path, bool success_if_exists){
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(path))
+      return smb::MakeDirectory(path, success_if_exists);
+#endif
 
    RFs file_session;
    RFs &fs = InitFileSession(file_session);
@@ -178,6 +203,10 @@ bool C_dir::RemoveDirectory(const wchar *path, bool recursively){
    }
    Cstr_w dirw;
    C_file::GetFullPath(path, dirw);
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(dirw))
+      return smb::Delete(dirw, true) && ok;
+#endif
 
    RFs file_session;
    RFs &fs = InitFileSession(file_session);
@@ -193,17 +222,26 @@ bool C_dir::RemoveDirectory(const wchar *path, bool recursively){
 //----------------------------
 
 struct S_scan_data{
+#ifdef XPLORE_SMB7Z
+   smb::C_scan *remote;
+#endif
    CDir *list;
    dword index;
    dword count;
    Cstr_w tmp;
 
    S_scan_data():
+#ifdef XPLORE_SMB7Z
+      remote(NULL),
+#endif
       index(0),
       count(0),
       list(NULL)
    {}
    ~S_scan_data(){
+#ifdef XPLORE_SMB7Z
+      delete remote;
+#endif
       delete list;
    }
 };
@@ -215,6 +253,15 @@ bool C_dir::ScanBegin(const wchar *dir){
    ScanEnd();
    S_scan_data *sd = new(true) S_scan_data;
    find_data = sd;
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(dir)){
+      sd->remote = smb::Scan(dir);
+      if(sd->remote)
+         return true;
+      ScanEnd();
+      return false;
+   }
+#endif
 
    Cstr_w dirw = dir;
    //C_file::GetFullPath(dir, dirw);
@@ -252,6 +299,10 @@ const wchar *C_dir::ScanGet(dword *atts, dword *size, S_date_time *dt){
       return NULL;
 
    S_scan_data *sd = (S_scan_data*)find_data;
+#ifdef XPLORE_SMB7Z
+   if(sd->remote)
+      return sd->remote->Next(atts, size, dt);
+#endif
    if(sd->index >= sd->count)
       return NULL;
 

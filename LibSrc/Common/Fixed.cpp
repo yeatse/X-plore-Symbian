@@ -110,7 +110,7 @@ C_fixed C_fixed::operator *(C_fixed f) const{
    }
 #endif
    C_fixed r;
-#ifdef __MARM__
+#if defined __MARM__ && !defined __thumb__
    dword tmp1, tmp2;
    asm(
       "smull %0, %1, %2, %3 \n\t"   //multiply, result is in [%0, %1]
@@ -164,7 +164,7 @@ C_fixed &C_fixed::operator *=(C_fixed f){
       __asm int 3
    }
 #endif
-#ifdef __MARM__
+#if defined __MARM__ && !defined __thumb__
    dword tmp1, tmp2;
    asm(
       "smull %0, %1, %2, %3 \n\t"   //multiply, result is in [%0, %1]

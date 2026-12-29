@@ -1,0 +1,12 @@
+Kết nối ổ đĩa SMB
+Ngắt kết nối ổ đĩa SMB
+[tên@]máy chủ/chia sẻ
+Nhập máy chủ/chia sẻ hoặc người dùng@máy chủ/chia sẻ. Mật khẩu nhập riêng.
+Không thể đọc tập tin 7z. Hãy kiểm tra định dạng, mã hóa và bộ nhớ trống.
+Sao chép vào 7z
+Đang tạo tập tin 7z...
+Chọn vị trí tập tin 7z :
+Mỗi tập tin và khối liền trong 7z không được vượt quá 32 MiB.
+Zip / 7z
+Đã tạo tập tin 7z
+Không còn ký tự ổ đĩa trống

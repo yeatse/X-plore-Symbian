@@ -1,0 +1,12 @@
+Připojit disk SMB
+Odpojit disk SMB
+[jméno@]server/sdílení
+Zadejte server/sdílení nebo uživatel@server/sdílení. Heslo zadejte zvlášť.
+Archiv 7z nelze přečíst. Zkontrolujte formát, šifrování a volnou paměť.
+Kopírovat do 7z
+Vytvářím 7z...
+Vyberte umístění 7z:
+Soubory a souvislé bloky v 7z mohou mít nejvýše 32 MiB.
+Zip / 7z
+Archiv 7z byl vytvořen
+Žádné volné písmeno disku

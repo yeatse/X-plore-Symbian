@@ -1,0 +1,13 @@
+TARGET        Xplore.exe
+TARGETTYPE    exe
+UID           0x100039CE 0xa000b86e
+VENDORID      0
+ALWAYS_BUILD_AS_ARM
+CAPABILITY    NetworkServices LocalServices ReadUserData WriteUserData
+EPOCSTACKSIZE 0x20000
+EPOCHEAPSIZE  0x100000 0x4000000
+
+// The SDK has no DevSound header or library, so sound goes through CMdaAudioOutputStream
+MACRO         XPLORE_NO_DEVSOUND
+LIBRARY       scdv.lib
+#include "xplore.mmh"

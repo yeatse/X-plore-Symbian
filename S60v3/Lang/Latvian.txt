@@ -1,0 +1,12 @@
+Pievienot SMB disku
+Atvienot SMB disku
+[vārds@]serveris/mape
+Ievadiet serveris/mape vai lietotājs@serveris/mape. Paroli ievadiet atsevišķi.
+Nevar nolasīt 7z arhīvu. Pārbaudiet formātu, šifrēšanu un brīvo atmiņu.
+Kopēt uz 7z
+Izveido 7z...
+Izvēlēties 7z faila atrašanos:
+7z faili un vienlaidu bloki nedrīkst pārsniegt 32 MiB.
+Zip / 7z
+7z arhīvs izveidots
+Nav brīva diska burta

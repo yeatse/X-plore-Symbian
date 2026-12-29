@@ -1,5 +1,8 @@
 #ifdef __SYMBIAN32__
 #include <e32std.h>
+#ifdef XPLORE_SMB7Z
+#include <SmbDrive.h>
+#endif
 #endif
 #include "..\Main.h"
 #include "Main_Explorer.h"
@@ -12,7 +15,11 @@
 #include <Md5.h>
 #include <Lang.h>
 
+#ifdef XPLORE_SMB7Z
+const int VERSION_HI = 1, VERSION_LO = 66;
+#else
 const int VERSION_HI = 1, VERSION_LO = 65;
+#endif
 const char VERSION_BUILD = 0;
 
 #ifdef _DEBUG
@@ -684,6 +691,9 @@ C_explorer_client::C_explorer_client():
 //----------------------------
 
 C_explorer_client::~C_explorer_client(){
+#ifdef XPLORE_SMB7Z
+   smb::Unmount();
+#endif
 
    DeleteCachePath();
 }

@@ -1,0 +1,4 @@
+TARGET       xpl7z.lib
+TARGETTYPE   lib
+ALWAYS_BUILD_AS_ARM
+#include "xpl7z.mmh"

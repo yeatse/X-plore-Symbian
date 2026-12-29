@@ -7,6 +7,9 @@
 #ifdef EXPLORER
 #define STDC
 #include <Zlib.h>
+#ifdef XPLORE_SMB7Z
+#include "Explorer\SevenZip.h"
+#endif
 #endif
 
 #if defined MAIL //|| defined EXPLORER
@@ -69,6 +72,9 @@ public:
 private:
 
    void ProcessMenu(C_mode_file_browser &mod, int itm, dword menu_id);
+#ifdef XPLORE_SMB7Z
+   void MountSmb(C_mode_file_browser &mod);
+#endif
 public:
    class C_mode_file_browser: public C_mode_list<C_client_file_mgr>, public C_viewer_previous_next{
       virtual C_application_ui &AppForListMode(){ return app; }
@@ -318,6 +324,9 @@ public:
       C_vector<S_zip_file_info> zip_files;
       C_buffer<byte> compr_buf;
       bool zip_move;
+#ifdef XPLORE_SMB7Z
+      C_smart_ptr<C_seven_writer> seven;
+#endif
 
       z_stream zs;
 #endif
@@ -439,7 +448,7 @@ private:
 //----------------------------
    bool FileBrowserEditFile(C_mode_file_browser &mod, bool is_new_file);
 
-   void StartCreateZip(C_mode_file_browser &mod, bool move);
+   void StartCreateZip(C_mode_file_browser &mod, bool move, bool seven = false);
 
    void MakeZip(const Cstr_w &fn, bool move);
    bool CopyFilesToZip(const Cstr_w *file, const C_vector<Cstr_w> *files){ MakeZip(*file, false); return true; }

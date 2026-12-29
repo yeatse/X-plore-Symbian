@@ -1,0 +1,12 @@
+Ligar unidade SMB
+Desligar unidade SMB
+[nome@]servidor/partilha
+Introduza servidor/partilha ou utilizador@servidor/partilha. Introduza a palavra-chave em separado.
+Impossível ler o arquivo 7z. Verifique o formato, a encriptação e a memória livre.
+Copiar para 7z
+A criar 7z...
+Localização do ficheiro 7z:
+Os ficheiros e blocos sólidos 7z não podem exceder 32 MiB.
+Zip / 7z
+O arquivo 7z foi criado
+Sem letra de unidade livre

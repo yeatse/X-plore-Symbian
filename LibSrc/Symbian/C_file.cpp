@@ -15,6 +15,9 @@
 #include <EikApp.h>
 #include <EikAppUi.h>
 #include <TimeDate.h>
+#ifdef XPLORE_SMB7Z
+#include "SmbDrive.h"
+#endif
 #include <C_buffer.h>
 
 //----------------------------
@@ -322,6 +325,12 @@ bool C_file::Open(const wchar *fn, dword open_flags){
    GetFullPath(fn, fname);
 
    Close();
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(fname)){
+      imp = smb::Open(fname, open_flags);
+      return imp!=NULL;
+   }
+#endif
    switch(open_flags&0xff){
    case FILE_READ:
       {
@@ -434,6 +443,10 @@ bool C_file::DeleteFile(const wchar *filename){
 #endif
    Cstr_w fn;
    GetFullPath(filename, fn);
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(fn))
+      return smb::Delete(fn, false);
+#endif
 
    RFs file_session;
    RFs &fs = InitFileSession(file_session);
@@ -456,6 +469,10 @@ bool C_file::RenameFile(const wchar *old_name, const wchar *new_name){
    Cstr_w old_full, new_full;
    GetFullPath(old_name, old_full);
    GetFullPath(new_name, new_full);
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(old_full) || smb::IsPath(new_full))
+      return smb::Rename(old_full, new_full);
+#endif
 
    RFs file_session;
    RFs &fs = InitFileSession(file_session);
@@ -470,6 +487,10 @@ bool C_file::MakeSurePathExists(const wchar *path){
 
    Cstr_w full_path;
    GetFullPath(path, full_path);
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(full_path))
+      return smb::MakeParents(full_path);
+#endif
    RFs file_session;
    RFs &fs = InitFileSession(file_session);
    int err = fs.MkDirAll(TPtrC((word*)(const wchar*)full_path, full_path.Length()));
@@ -578,6 +599,10 @@ void C_file::GetFullPath(const wchar *filename, Cstr_w &full_path){
 //----------------------------
 
 bool C_file::GetFileWriteTime(const wchar *filename, S_date_time &td){
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(filename))
+      return smb::Stat(filename, NULL, &td);
+#endif
 
    Cstr_w full_path;
    GetFullPath(filename, full_path);
@@ -609,6 +634,10 @@ bool C_file::GetFileWriteTime(const wchar *filename, S_date_time &td){
 //----------------------------
 
 bool C_file::SetFileWriteTime(const wchar *filename, const S_date_time &td){
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(filename))
+      return false;
+#endif
 
    Cstr_w full_path;
    GetFullPath(filename, full_path);
@@ -628,6 +657,10 @@ bool C_file::SetFileWriteTime(const wchar *filename, const S_date_time &td){
 //----------------------------
 
 bool C_file::GetAttributes(const wchar *filename, dword &atts){
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(filename))
+      return smb::Stat(filename, &atts, NULL);
+#endif
 
    Cstr_w full_path;
    GetFullPath(filename, full_path);
@@ -652,6 +685,10 @@ bool C_file::GetAttributes(const wchar *filename, dword &atts){
 //----------------------------
 
 bool C_file::SetAttributes(const wchar *filename, dword mask, dword value){
+#ifdef XPLORE_SMB7Z
+   if(smb::IsPath(filename))
+      return false;
+#endif
 
    Cstr_w full_path;
    GetFullPath(filename, full_path);

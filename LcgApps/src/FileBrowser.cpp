@@ -1,6 +1,9 @@
 #ifdef __SYMBIAN32__
 #include <E32Std.h>
 #include <F32File.h>
+#ifdef XPLORE_SMB7Z
+#include <SmbDrive.h>
+#endif
 #include <EikEnv.h>
 #endif
 
@@ -24,6 +27,8 @@
 static bool IsFileNameInFolder(const wchar *fn, const wchar *folder){
 
    int folder_len = StrLen(folder);
+   if(!folder_len || int(StrLen(fn))<folder_len)
+      return false;
    if(folder[folder_len-1]=='\\')
       --folder_len;
    return (fn[folder_len]=='\\' && !MemCmp(fn, folder, folder_len*sizeof(wchar)));
@@ -451,6 +456,19 @@ bool C_client_file_mgr::SetModeFileBrowser_Archive(const wchar *arch_name, const
    ext.ToLower();
    dword in_arch_file_size = 0;
 #ifdef EXPLORER
+#ifdef XPLORE_SMB7Z
+   if(ext==L"7z"){
+      C_file *fp = CreateFile(arch_name, in_arch);
+      if(!fp)
+         return false;
+      in_arch_file_size = fp->GetFileSize();
+      arch = CreateSevenZipPackage(arch_name, fp);
+      if(!arch){
+         ShowErrorWindow(TXT_ERROR, TXT_7Z_ERROR);
+         return true;
+      }
+   }else
+#endif
    if(ext==L"rar"){
       if(in_arch){
          C_file *fp = in_arch->OpenFile(arch_name);
@@ -929,7 +947,7 @@ void C_client_file_mgr::C_mode_long_operation::ProcessInput(S_user_input &ui, bo
    case K_ESC:
       {
 #ifdef EXPLORER
-         if(operation==OPERATION_ZIP){
+         if(operation==OPERATION_ZIP && fl_src){
             deflateEnd(&zs);
          }
 #endif
@@ -976,6 +994,14 @@ void C_client_file_mgr::MakeZip(const Cstr_w &fn_, bool move){
 
    C_mode_long_operation &mod_lop = *new(true) C_mode_long_operation(*this, C_mode_long_operation::OPERATION_ZIP, GetText(TXT_CREATING_ZIP));
    mod_lop.zip_move = move;
+#ifdef XPLORE_SMB7Z
+   const wchar *ext = text_utils::GetExtension(fn_);
+   if(ext && !text_utils::CompareStringsNoCase(ext, L"7z")){
+      mod_lop.seven = C_seven_writer::Create();
+      mod_lop.seven->Release();
+      mod_lop.SetTitle(GetText(TXT_CREATING_7Z));
+   }
+#endif
 
    if(!mod.marked_files.size())
       FileBrowser_MarkCurrFile(mod, false, true);
@@ -1000,8 +1026,14 @@ void C_client_file_mgr::MakeZip(const Cstr_w &fn_, bool move){
                      AddFile(_mod_lop, s, dir_base);
                   }
                }
-               if(_mod_lop.zip_move){
-                  _mod_lop.zip_files.push_back(C_mode_long_operation::S_zip_file_info());
+               if(_mod_lop.zip_move
+#ifdef XPLORE_SMB7Z
+                  || _mod_lop.seven
+#endif
+                  ){
+                  C_mode_long_operation::S_zip_file_info fi;
+                  fi.rel_filename = _fn.Left(_fn.Length()-1).RightFromPos(dir_base.Length());
+                  _mod_lop.zip_files.push_back(fi);
                   _mod_lop.filenames.push_back(_fn);
                }
             }else{
@@ -1018,21 +1050,6 @@ void C_client_file_mgr::MakeZip(const Cstr_w &fn_, bool move){
       else
          base_path = file_utils::GetFilePath(fn);
       S_hlp::AddFile(mod_lop, fn, base_path);
-   }
-   {
-                              //open the zip file
-      Cstr_w fn = fn_;
-      if(!text_utils::GetExtension(fn))
-         fn<<L".zip";
-
-      if(!mod_lop.fl_dst.Open(fn, C_file::FILE_WRITE)){
-         Cstr_w s;
-         s.Format(GetText(TXT_ERR_CANT_WRITE_FILE)) <<' ' <<fn;
-         ShowErrorWindow(TXT_ERROR, s);
-         mod_lop.Release();
-         return;
-      }
-      mod_lop.fn_dst = fn;
    }
                               //prepare files, determine total size
    S_progress_display_help progress(this);
@@ -1054,6 +1071,13 @@ void C_client_file_mgr::MakeZip(const Cstr_w &fn_, bool move){
          mod_lop.Release();
          return;
       }
+#ifdef XPLORE_SMB7Z
+      if(mod_lop.seven && fl_src.GetFileSize()>32*1024*1024){
+         ShowErrorWindow(TXT_ERROR, TXT_7Z_LIMIT);
+         mod_lop.Release();
+         return;
+      }
+#endif
       fi.filename_utf8.ToUtf8(fi.rel_filename);
                               //change slashes \\ -> /
       for(int j=fi.filename_utf8.Length(); j--; ){
@@ -1063,6 +1087,28 @@ void C_client_file_mgr::MakeZip(const Cstr_w &fn_, bool move){
       }
       progress.progress1.total += fl_src.GetFileSize();
       mod_lop.progress_2.total += fl_src.GetFileSize();
+   }
+   {
+                              //open the zip file
+      Cstr_w fn = fn_;
+      if(!text_utils::GetExtension(fn))
+         fn<<L".zip";
+
+      for(int i=0; i<mod_lop.filenames.size(); ++i){
+         if(!text_utils::CompareStringsNoCase(fn, mod_lop.filenames[i])){
+            ShowErrorWindow(TXT_ERR_CANT_WRITE_FILE, fn);
+            mod_lop.Release();
+            return;
+         }
+      }
+      if(!mod_lop.filenames.size() || !mod_lop.fl_dst.Open(fn, C_file::FILE_WRITE)){
+         Cstr_w s;
+         s.Format(GetText(TXT_ERR_CANT_WRITE_FILE)) <<' ' <<fn;
+         ShowErrorWindow(TXT_ERROR, s);
+         mod_lop.Release();
+         return;
+      }
+      mod_lop.fn_dst = fn;
    }
                               //temp buffers
    const dword TMP_SIZE = 0x4000;
@@ -1152,6 +1198,16 @@ void C_client_file_mgr::C_mode_long_operation::EndOfWork(E_TEXT_ID err_title, co
    C_mode_file_browser &mod_fl = (C_mode_file_browser&)*GetParent();
                               //end of work
 #ifdef EXPLORER
+#ifdef XPLORE_SMB7Z
+   if(operation==OPERATION_ZIP && err_title==TXT_NULL && seven){
+      if(seven->Finish(fl_dst))
+         fl_dst.Close();
+      else{
+         err_title = TXT_ERR_WRITE;
+         err = fn_dst;
+      }
+   }else
+#endif
    if(operation==OPERATION_ZIP && err_title==TXT_NULL){
                               //close ZIP
       dword central_offset = fl_dst.Tell();
@@ -1220,6 +1276,10 @@ void C_client_file_mgr::C_mode_long_operation::EndOfWork(E_TEXT_ID err_title, co
       ((C_client_file_mgr&)app).FileBrowser_GoToPath(mod_fl, fn_dst, false);
                               //write about success
       Cstr_w s = app.GetText(TXT_ARCHIVE_WAS_CREATED);
+#ifdef XPLORE_SMB7Z
+      if(seven)
+         s = app.GetText(TXT_7Z_CREATED);
+#endif
       s<<L": " <<file_utils::GetFileNameNoPath(fn_dst);
       CreateInfoMessage(app, TXT_SUCCESS, s);
       if(zip_move){
@@ -1342,11 +1402,11 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
                            fl_dst.Close();
                            //copy write time from source to dest file
                            S_date_time dt;
-                           if(C_file::GetFileWriteTime(fn, dt))
+                           if(arch ? arch->GetFileWriteTime(fn, dt) : C_file::GetFileWriteTime(fn, dt))
                               C_file::SetFileWriteTime(fn_dst, dt);
                            //copy also attributes
                            dword atts;
-                           if(C_file::GetAttributes(fn, atts))
+                           if(!arch && C_file::GetAttributes(fn, atts))
                               C_file::SetAttributes(fn_dst, dword(-1), atts);
 
                            fn_dst.Clear();
@@ -1441,9 +1501,14 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
                                  copy_buf.Resize(0x10000);
                            }
                         }else{
-                           //assert(0);
-                                 //unexpected, silently ignore
-                           ++file_index;
+                           err_title = TXT_ERR_CANT_OPEN_FILE;
+                           err = fn;
+#ifdef XPLORE_SMB7Z
+                           if(arch && arch->GetArchiveType()==C_zip_package::TYPE_7Z){
+                              err_title = TXT_ERROR;
+                              err = app.GetText(TXT_7Z_ERROR);
+                           }
+#endif
                         }
                      }
                   }
@@ -1454,6 +1519,21 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
 #ifdef EXPLORER
       case OPERATION_ZIP:
          {
+#ifdef XPLORE_SMB7Z
+            if(seven){
+               dword size;
+               if(!seven->Add(fl_dst, fn, zip_files[file_index].rel_filename, size)){
+                  err_title = TXT_ERR_WRITE;
+                  err = fn_dst;
+               }else{
+                  progress_1.pos = progress_1.total = size;
+                  progress_2.pos += size;
+                  last_prog_1 = -1;
+                  ++file_index;
+               }
+               break;
+            }
+#endif
             if(IsDirectory(fn)){
                               //skip folders, they'll be just deleted
                ++file_index;
@@ -2890,7 +2970,7 @@ bool C_client_file_mgr::FileBrowser_OpenInHexViewer(C_mode_file_browser &mod){
 
 //----------------------------
 
-void C_client_file_mgr::StartCreateZip(C_mode_file_browser &mod, bool move){
+void C_client_file_mgr::StartCreateZip(C_mode_file_browser &mod, bool move, bool seven){
 
    FileBrowser_SaveLastPath(mod);
    FileBrowser_CleanMarked(mod);
@@ -2909,12 +2989,15 @@ void C_client_file_mgr::StartCreateZip(C_mode_file_browser &mod, bool move){
       const wchar *ext = text_utils::GetExtension(suggest_name);
       if(ext)
          suggest_name = suggest_name.Left(suggest_name.Length()-StrLen(ext)-1);
-      suggest_name<<L".zip";
    }else
-      suggest_name = L"Files.zip";
+      suggest_name = L"Files";
+   suggest_name<<(seven ? L".7z" : L".zip");
 
    C_mode_file_browser &mod_1 = SetModeFileBrowser_GetSaveFileName(suggest_name,
       (C_mode_file_browser::t_OpenCallback)(!move ? &C_client_file_mgr::CopyFilesToZip : &C_client_file_mgr::MoveFilesToZip),
+#ifdef XPLORE_SMB7Z
+      seven ? TXT_7Z_LOCATION :
+#endif
       TXT_CHOOSE_ZIP_LOCATION, NULL);
    mod_1.flags &= ~(mod.FLG_ALLOW_DELETE);
    mod_1.marked_files = mod.marked_files;
@@ -3154,6 +3237,63 @@ void C_client_file_mgr::C_mode_file_browser::Tick(dword time, bool &redraw){
 
 //----------------------------
 
+#ifdef XPLORE_SMB7Z
+void C_client_file_mgr::MountSmb(C_mode_file_browser &mod){
+   class C_prompt: public C_text_entry_callback{
+      C_client_file_mgr &app;
+      C_mode_file_browser &browser;
+      smb::S_address address;
+      Cstr_w endpoint;
+
+      virtual void TextEntered(const Cstr_w &txt){
+         Cstr_w password;
+         if(!endpoint.Length()){
+            if(!address.Parse(txt)){
+               app.ShowErrorWindow(TXT_MOUNT_SMB, TXT_SMB_INVALID);
+               return;
+            }
+            endpoint = txt;
+            if(address.user.Length()){
+               CreateTextEntryMode(app, TXT_ENTER_PASSWORD, new(true) C_prompt(*this), true, 128, NULL, TXTED_SECRET);
+               return;
+            }
+         }else
+            password = txt;
+         Cstr_w error;
+         char letter = smb::Mount(address, password, error);
+         if(!letter){
+            if(!error.Length())
+               error = app.GetText(smb::FreeLetter() ? TXT_ERR_NOT_ENOUGH_MEM : TXT_SMB_NO_LETTER);
+            app.ShowErrorWindow(TXT_ERR_CONNECT_FAIL, error);
+            return;
+         }
+         Cstr_c saved = endpoint.ToUtf8();
+         C_file::Save(L"Explorer\\smb.txt", saved, saved.Length());
+         C_mode_file_browser::S_entry e;
+         e.type = e.DRIVE;
+         e.level = 0;
+         e.name<<wchar(ToUpper(letter)) <<':';
+         MemSet(&e.size, 0, sizeof(e.size));
+         browser.entries.push_back(e);
+         browser.sb.total_space += browser.entry_height;
+         browser.sb.SetVisibleFlag();
+         browser.ChangeSelection(browser.entries.size()-1);
+         browser.EnsureVisible();
+         app.FileBrowser_ExpandDir(&app, browser);
+         app.RedrawScreen();
+      }
+   public:
+      C_prompt(C_client_file_mgr &a, C_mode_file_browser &b): app(a), browser(b){}
+   };
+   char buf[1025];
+   int n = C_file::Load1(L"Explorer\\smb.txt", buf, sizeof(buf)-1);
+   buf[n>0 ? n : 0] = 0;
+   Cstr_w initial;
+   initial.FromUtf8(buf);
+   CreateTextEntryMode(*this, TXT_SMB_ADDRESS, new(true) C_prompt(*this, mod), true, 255, initial);
+}
+#endif
+
 void C_client_file_mgr::ProcessMenu(C_mode_file_browser &mod, int itm, dword menu_id){
 
 #ifdef EXPLORER
@@ -3241,6 +3381,9 @@ void C_client_file_mgr::ProcessMenu(C_mode_file_browser &mod, int itm, dword men
       this_explorer->FileBrowserFindTextEntered(mod, this_explorer->config_xplore.find_files_text);
       return;
 
+#ifdef XPLORE_SMB7Z
+   case TXT_ARCHIVES:
+#endif
    case TXT_ZIP:
       {
          mod.menu = mod.CreateMenu();
@@ -3252,10 +3395,18 @@ void C_client_file_mgr::ProcessMenu(C_mode_file_browser &mod, int itm, dword men
 #endif
             );
          mod.menu->AddItem(TXT_MOVE_TO_ZIP, allow_zip ? 0 : C_menu::DISABLED);
+#ifdef XPLORE_SMB7Z
+         mod.menu->AddItem(TXT_COPY_TO_7Z, allow_zip ? 0 : C_menu::DISABLED);
+#endif
          PrepareMenu(mod.menu);
       }
       break;
 
+#ifdef XPLORE_SMB7Z
+   case TXT_COPY_TO_7Z:
+      StartCreateZip(mod, false, true);
+      return;
+#endif
    case TXT_COPY_TO_ZIP:
    case TXT_MOVE_TO_ZIP:
       StartCreateZip(mod, itm==TXT_MOVE_TO_ZIP);
@@ -3279,6 +3430,9 @@ void C_client_file_mgr::ProcessMenu(C_mode_file_browser &mod, int itm, dword men
    case TXT_TOOLS:
       mod.menu = mod.CreateMenu();
       mod.menu->AddItem(TXT_CONFIGURATION, 0, "[0]", "[G]");
+#ifdef XPLORE_SMB7Z
+      mod.menu->AddItem(smb::Letter() ? TXT_UNMOUNT_SMB : TXT_MOUNT_SMB);
+#endif
 #if !(defined UIQ && !defined __SYMBIAN_3RD__) && !(defined _WIN32_WCE)
       mod.menu->AddItem(TXT_MESSAGES, 0, "[4]", "[X]");
 #endif
@@ -3298,6 +3452,29 @@ void C_client_file_mgr::ProcessMenu(C_mode_file_browser &mod, int itm, dword men
       PrepareMenu(mod.menu);
       break;
 
+#ifdef XPLORE_SMB7Z
+   case TXT_MOUNT_SMB:
+      MountSmb(mod);
+      return;
+   case TXT_UNMOUNT_SMB:
+      for(int i=0; i<mod.entries.size(); ++i){
+         if(mod.entries[i].type==C_mode_file_browser::S_entry::DRIVE && smb::IsPath(mod.entries[i].name)){
+            FileBrowser_CollapseDir(mod, i);
+            mod.entries.remove_index(i);
+            mod.sb.total_space -= mod.entry_height;
+            mod.sb.SetVisibleFlag();
+            mod.ChangeSelection(Min(i, mod.GetNumEntries()-1));
+            mod.EnsureVisible();
+            break;
+         }
+      }
+      for(int i=mod.marked_files.size(); i--; )
+         if(smb::IsPath(mod.marked_files[i]))
+            mod.marked_files.remove_index(i);
+      smb::Unmount();
+      RedrawScreen();
+      return;
+#endif
    case TXT_CONFIGURATION:
       this_explorer->SetModeConfig();
       return;
@@ -3984,7 +4161,11 @@ void C_client_file_mgr::C_mode_file_browser::ProcessInput(S_user_input &ui, bool
                   menu->AddItem(TXT_GO_TO_FILE, (e && e->type==e->FILE) ? 0 : C_menu::DISABLED);
                if(browser_mode==MODE_EXPLORER){
                   menu->AddItem(TXT_FIND, C_menu::HAS_SUBMENU);
+#ifdef XPLORE_SMB7Z
+                  menu->AddItem(TXT_ARCHIVES, C_menu::HAS_SUBMENU);
+#else
                   menu->AddItem(TXT_ZIP, C_menu::HAS_SUBMENU);
+#endif
                }
             }
             if(flags&FLG_ALLOW_COPY_MOVE){
@@ -4629,6 +4810,13 @@ void C_client_file_mgr::C_mode_file_browser::DrawContents() const{
             if(draw && (e.size.drive.total[0] || e.size.drive.total[1]))
 #endif
             {
+#ifdef XPLORE_SMB7Z
+               if(smb::IsPath(name)){
+                  tmp<<name <<L"  " <<smb::Label();
+                  name = tmp;
+                  break;
+               }
+#endif
                         //draw drive info
                Cstr_w sf, st;
                MakeLongFileSizeText(e.size.drive.free, sf);
@@ -4871,6 +5059,10 @@ bool C_client_file_mgr::FileBrowser_GetDirectoryContents(const C_mode_file_brows
       if(!text_utils::CompareStringsNoCase(dir, L"\\windows"))
          entries->reserve(10000);
    }
+#endif
+#ifdef XPLORE_SMB7Z
+   if((flags&GETDIR_CHECK_IF_ANY) && smb::IsPath(dir))
+      return true;
 #endif
    C_dir d;
    if(d.ScanBegin(dir)){

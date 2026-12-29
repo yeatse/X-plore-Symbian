@@ -311,6 +311,9 @@ static const struct{
 } file_types[] = {
    {L"zip", C_client::FILE_TYPE_ARCHIVE},
    {L"rar", C_client::FILE_TYPE_ARCHIVE},
+#ifdef XPLORE_SMB7Z
+   {L"7z", C_client::FILE_TYPE_ARCHIVE},
+#endif
    {L"jar", C_client::FILE_TYPE_ARCHIVE},
 
    {L"txt", C_client::FILE_TYPE_TEXT},

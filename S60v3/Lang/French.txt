@@ -1,0 +1,12 @@
+Connecter un lecteur SMB
+Déconnecter le lecteur SMB
+[login@]hôte/partage
+Entrez hôte/partage ou utilisateur@hôte/partage. Entrez le mot de passe séparément.
+Impossible de lire l'archive 7z. Vérifiez le format, le chiffrement et la mémoire disponible.
+Copier dans un 7z
+Création du fichier 7z...
+Choisissez l'emplacement du fichier 7z :
+Les fichiers et blocs solides 7z sont limités à 32 MiB.
+Zip / 7z
+L'archive 7z a été créée
+Aucune lettre de lecteur libre

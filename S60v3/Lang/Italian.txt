@@ -1,0 +1,12 @@
+Connetti unità SMB
+Disconnetti unità SMB
+[nome@]host/condivisione
+Digita host/condivisione o utente@host/condivisione. La password va inserita a parte.
+Impossibile leggere l'archivio 7z. Controlla formato, cifratura e memoria disponibile.
+Copia in 7z
+Creazione file 7z...
+Scegli destinazione file 7z:
+File e blocchi solidi 7z non possono superare 32 MiB.
+Zip / 7z
+Archivio 7z creato
+Nessuna lettera di unità libera

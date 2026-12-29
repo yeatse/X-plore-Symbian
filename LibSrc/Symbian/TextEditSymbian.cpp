@@ -1064,7 +1064,9 @@ public:
                               //simulate pen down/up on same position; used on S60 5th ed. to invoke text input dialog
       int pos = cursor_pos, sel = cursor_sel;
 
-      TPointerEvent pe = { TPointerEvent::EButton1Down };
+      TPointerEvent pe;
+      pe.iType = TPointerEvent::EButton1Down;
+      pe.iModifiers = 0;
       pe.iPosition = Rect().iTl;
       pe.iPosition += TPoint(10, 10);
       HandlePointerEventL(pe);

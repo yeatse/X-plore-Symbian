@@ -1,0 +1,12 @@
+Podłącz dysk SMB
+Odłącz dysk SMB
+[login@]host/udział
+Podaj host/udział lub użytkownik@host/udział. Hasło podaj osobno.
+Nie można odczytać archiwum 7z. Sprawdź format, szyfrowanie i wolną pamięć.
+Kopiuj do 7z
+Tworzenie 7z...
+Wybierz miejsce do zapisu 7z:
+Pliki i ciągłe bloki w 7z mogą mieć najwyżej 32 MiB.
+Zip / 7z
+Archiwum 7z zostało utworzone
+Brak wolnej litery dysku

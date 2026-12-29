@@ -187,6 +187,7 @@ template<class T> const T &Max(const T &t1, const T &t2){ return t1>t2 ? t1 : t2
 template<class T> const T &Min(const T &t1, const T &t2){ return t1<t2 ? t1 : t2; }
 template<class T> T Abs(T t){ return t>=0 ? t : -t; }
 
+#ifndef __GCCE__
 void *operator new(size_t sz);
 void operator delete(void*)
 #ifdef __MWERKS__
@@ -194,6 +195,7 @@ void operator delete(void*)
 #endif
 ;
 
+#endif
                               //placement new/delete
 inline void *operator new(size_t sz, void *p){ return p; }
 inline void operator delete(void*, void*){ }
@@ -203,6 +205,7 @@ inline void operator delete(void*, void*){ }
 void *operator new(size_t sz, bool);
 void operator delete(void *vp, bool);
 
+#ifndef __GCCE__
 void *operator new[](size_t sz);
 void operator delete[](void *vp)
 #ifdef __MWERKS__
@@ -210,6 +213,7 @@ void operator delete[](void *vp)
 #endif
 ;
 
+#endif
 inline void *operator new[](size_t sz, bool l){ return operator new(sz, l); }
 inline void operator delete[](void *vp, bool l){ operator delete[](vp); }
 

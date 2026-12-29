@@ -26,7 +26,7 @@ typedef unsigned long dword;
 typedef unsigned long ulong;
 typedef long long longlong;
 
-#if defined __GCC32__ || defined __BORLANDC__ || defined _NATIVE_WCHAR_T_DEFINED || defined BADA || defined ANDROID || defined __CW32__
+#if defined __GCC32__ || defined __GCCE__ || defined __BORLANDC__ || defined _NATIVE_WCHAR_T_DEFINED || defined BADA || defined ANDROID || defined __CW32__
 typedef wchar_t wchar;
 #else
 typedef unsigned short wchar;

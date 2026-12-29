@@ -7,7 +7,7 @@
 #include <mdaaudiooutputstream.h>
 #include <mda\common\audio.h>
 #include <Util.h>
-#if defined __SYMBIAN_3RD__ && !defined __WINS__
+#if defined __SYMBIAN_3RD__ && !defined __WINS__ && !defined XPLORE_NO_DEVSOUND
 #define USE_MMF
 #include "mmf\Server\SoundDevice.h"
 #else
