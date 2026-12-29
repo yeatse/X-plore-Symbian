@@ -493,6 +493,10 @@ bool C_client_video_preview::SetMode(const wchar *fn, byte &volume){
 C_client_video_preview::C_mode_this::~C_mode_this(){
    EnableBacklight(false);
    app.UpdateGraphicsFlags(0, IG_USE_MEDIA_KEYS);
+#ifdef XPLORE_SMB7Z
+   plr = NULL;
+   reinterpret_cast<C_explorer_client&>(app).DeleteLocalCopy();
+#endif
 }
 
 //----------------------------

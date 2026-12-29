@@ -9,3 +9,5 @@ Vyber lokáciu 7z:
 Zip / 7z
 Archív 7z bol vytvorený
 Žiadne voľné písmeno disku
+Pripojiť disk SMB pri spustení
+Pri spustení programu pripojí posledný disk SMB s uloženým heslom.

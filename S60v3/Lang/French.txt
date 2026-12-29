@@ -9,3 +9,5 @@ Choisissez l'emplacement du fichier 7z :
 Zip / 7z
 L'archive 7z a été créée
 Aucune lettre de lecteur libre
+Connecter le lecteur SMB au démarrage
+Au démarrage du programme, connecte le dernier lecteur SMB avec le mot de passe enregistré.

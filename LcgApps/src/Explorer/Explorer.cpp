@@ -232,6 +232,9 @@ const S_config_item C_explorer_client::config_options[] = {
    { CFG_ITEM_CHECKBOX, TXT_CFG_ASK_TO_EXIT, S_config_xplore::CONF_ASK_TO_EXIT, OffsetOf(S_config, flags) },
    { CFG_ITEM_CHECKBOX, TXT_CFG_VIEWER_FULLSCREEN, S_config_xplore::CONF_VIEWER_FULLSCREEN, OffsetOf(S_config, flags) },
    { CFG_ITEM_CHECKBOX, TXT_CFG_VIEWER_LANDSCAPE, S_config_xplore::CONF_VIEWER_LANDSCAPE, OffsetOf(S_config, flags) },
+#ifdef XPLORE_SMB7Z
+   { CFG_ITEM_CHECKBOX, TXT_CFG_SMB_AT_STARTUP, S_config_xplore::CONF_SMB_AT_STARTUP, OffsetOf(S_config, flags) },
+#endif
 #if defined __SYMBIAN32__ || defined _DEBUG
    { CFG_ITEM_CHECKBOX, TXT_CFG_SYSTEM_APP, S_config_xplore::CONF_SYSTEM_APP, OffsetOf(S_config, flags) },
 #endif
@@ -434,6 +437,14 @@ C_application_base *CreateApplication(){
 //----------------------------
 
 void C_explorer_client::FocusChange(bool foreground){
+
+#ifdef XPLORE_SMB7Z
+                              //another program may be about to open the temporary file
+   if(foreground && XplWaitTookFocus()){
+      C_client::FocusChange(foreground);
+      return;
+   }
+#endif
 
 #ifndef _DEBUG_
    if(foreground){
@@ -675,6 +686,41 @@ void C_explorer_client::DeleteCachePath(){
 //----------------------------
 
 #ifdef XPLORE_SMB7Z
+bool C_explorer_client::MakeLocalCopy(Cstr_w &fn, bool preview){
+
+   if(!smb::IsPath(fn))
+      return true;
+   DeleteCachePath();
+   C_file src;
+   if(!src.Open(fn)){
+      ShowErrorWindow(TXT_ERR_CANT_OPEN_FILE, fn);
+      return false;
+   }
+   Cstr_w name = file_utils::GetFileNameNoPath(fn), dst;
+   dst<<temp_path <<name;
+   C_file::GetFullPath(dst, dst);
+   C_file::MakeSurePathExists(dst);
+   if(!C_client_file_mgr::CopyFile(this, src, name, dst)){
+      DeleteCachePath();
+      return false;
+   }
+   preview_copy = preview;
+   fn = dst;
+   return true;
+}
+
+//----------------------------
+
+void C_explorer_client::DeleteLocalCopy(){
+
+   if(preview_copy){
+      preview_copy = false;
+      DeleteCachePath();
+   }
+}
+
+//----------------------------
+
 static const C_client *text_source;
 
 static const wchar_t *WaitText(bool cancel){
@@ -687,6 +733,9 @@ C_explorer_client::C_explorer_client():
    assocs_loaded(false),
    char_conv(NULL),
    quick_folders_loaded(false)
+#ifdef XPLORE_SMB7Z
+   , preview_copy(false)
+#endif
 {
    temp_path =
 #ifdef __SYMBIAN_3RD__
@@ -756,7 +805,17 @@ void C_explorer_client::FinishConstruct(){
 
    if(DisplayLicenseAgreement())
       return;
+#ifdef XPLORE_SMB7Z
+   DeleteCachePath();         //left by a crash
+   C_client_file_mgr::C_mode_file_browser &mod = C_client_file_mgr::SetModeFileBrowser(this);
+   if(config_xplore.flags&config_xplore.CONF_SMB_AT_STARTUP){
+      mod.timer_mount = true;
+      if(!mod.timer)
+         CreateTimer(mod, 1);
+   }
+#else
    C_client_file_mgr::SetModeFileBrowser(this);
+#endif
    UpdateScreen();
 }
 

@@ -11,7 +11,8 @@
 #include "WaitWindow.h"
 
 extern "C" int XplSocketFailed(int fd);
-extern "C" void XplReuseAccessPoint(int reuse);
+extern "C" void XplWantAccessPoint(unsigned iap);
+extern "C" unsigned XplUsedAccessPoint();
 
 namespace smb{
 
@@ -146,14 +147,14 @@ static bool Connect(C_share &s, int timeout, Cstr_w &error){
    return true;
 }
 
-char Mount(const S_address &a, const Cstr_w &password, Cstr_w &error){
+char Mount(const S_address &a, const Cstr_w &password, Cstr_w &error, dword &access_point){
    char letter = FreeLetter();
    if(mounted || !letter)
       return 0;
    C_share *s = new(true) C_share;
    s->address = a;
    s->password = password;
-   XplReuseAccessPoint(false);
+   XplWantAccessPoint(access_point);
    XplWaitBegin();
    bool ok = Connect(*s, TIMEOUT, error);
    XplWaitEnd();
@@ -165,6 +166,7 @@ char Mount(const S_address &a, const Cstr_w &password, Cstr_w &error){
    s->label<<L"SMB  " <<a.share.FromUtf8() <<L" @ " <<a.server.FromUtf8();
    mounted = s;
    connect_failed = false;
+   access_point = XplUsedAccessPoint();
    return letter;
 }
 
@@ -178,7 +180,7 @@ static bool Reconnect(){
       C_share *s = new(true) C_share;
       s->address = mounted->address;
       s->password = mounted->password;
-      XplReuseAccessPoint(true);
+      XplWantAccessPoint(XplUsedAccessPoint());
       Cstr_w error;
       if(Connect(*s, SHORT_TIMEOUT, error)){
          s->letter = mounted->letter;

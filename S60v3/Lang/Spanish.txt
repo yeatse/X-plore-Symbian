@@ -9,3 +9,5 @@ Seleccionar situación de 7z:
 Zip / 7z
 El archivo 7z se ha creado
 No hay letra de unidad libre
+Conectar unidad SMB al iniciar
+Al iniciar el programa conecta la última unidad SMB con la contraseña guardada.

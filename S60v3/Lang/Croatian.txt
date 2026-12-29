@@ -9,3 +9,5 @@ Odaberite lokaciju datoteke 7z:
 Zip / 7z
 7z arhiva je stvorena
 Nema slobodnog slova pogona
+Spoji SMB disk pri pokretanju
+Pri pokretanju programa spaja posljednji SMB disk sa spremljenom lozinkom.

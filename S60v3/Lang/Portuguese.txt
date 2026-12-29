@@ -9,3 +9,5 @@ Localização do ficheiro 7z:
 Zip / 7z
 O arquivo 7z foi criado
 Sem letra de unidade livre
+Ligar unidade SMB ao iniciar
+Ao iniciar o programa, liga a última unidade SMB com a palavra-passe guardada.

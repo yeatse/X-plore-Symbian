@@ -101,6 +101,7 @@ public:
 };
 
 C_window *window;
+bool took_focus;
 bool failed;   //do not try to open it again during the same work
 int depth;
 
@@ -115,13 +116,20 @@ int XplWait(int waited){
          delete window;
          window = NULL;
          failed = true;
-      }
+      }else
+         took_focus = true;
    }
    if(!window)
       return 0;
    if(!window->cancelled)
       window->Poll(waited);
    return window->cancelled;
+}
+
+int XplWaitTookFocus(){
+   bool ret = took_focus;
+   took_focus = false;
+   return ret;
 }
 
 int XplWaitEnd(){

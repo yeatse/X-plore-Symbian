@@ -9,3 +9,5 @@ Speicherort für 7z auswählen:
 Zip / 7z
 7z-Archiv wurde erstellt
 Kein freier Laufwerksbuchstabe
+SMB-Laufwerk beim Start verbinden
+Verbindet beim Programmstart das letzte SMB-Laufwerk mit dem gespeicherten Passwort.

@@ -9,3 +9,5 @@ Chọn vị trí tập tin 7z :
 Zip / 7z
 Đã tạo tập tin 7z
 Không còn ký tự ổ đĩa trống
+Kết nối ổ đĩa SMB khi khởi động
+Kết nối ổ đĩa SMB gần nhất bằng mật khẩu đã lưu khi chương trình khởi động.

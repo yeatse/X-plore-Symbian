@@ -9,3 +9,5 @@ Izvēlēties 7z faila atrašanos:
 Zip / 7z
 7z arhīvs izveidots
 Nav brīva diska burta
+Pievienot SMB disku startējot
+Startējot programmu, pievieno pēdējo SMB disku ar saglabāto paroli.

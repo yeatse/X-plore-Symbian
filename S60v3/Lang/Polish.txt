@@ -9,3 +9,5 @@ Wybierz miejsce do zapisu 7z:
 Zip / 7z
 Archiwum 7z zostało utworzone
 Brak wolnej litery dysku
+Podłącz dysk SMB przy starcie
+Przy starcie programu podłącza ostatni dysk SMB z zapisanym hasłem.

@@ -9,3 +9,5 @@ Alegeţi localizarea fişierului 7z:
 Zip / 7z
 Arhiva 7z a fost creată
 Nicio literă de unitate liberă
+Conectare unitate SMB la pornire
+La pornirea programului conectează ultima unitate SMB cu parola salvată.

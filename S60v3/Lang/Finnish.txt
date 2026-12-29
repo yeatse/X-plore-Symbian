@@ -9,3 +9,5 @@ Valitse 7z-arkiston sijainti:
 Zip / 7z
 7z-arkisto luotiin
 Ei vapaata asematunnusta
+Yhdistä SMB-asema käynnistyksessä
+Yhdistää ohjelman käynnistyessä viimeisimpään SMB-asemaan tallennetulla salasanalla.

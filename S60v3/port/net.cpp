@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "net.h"
+#include "hostname.h"
 #include "WaitWindow.h"
 
 namespace {
@@ -12,6 +13,7 @@ namespace {
 const TInt BUFFER_SIZE = 32*1024;
 const TInt WRITE_TIMEOUT = 8000;
 const TInt RESOLVE_TIMEOUT = 15000;
+const TInt START_TIMEOUT = 20000;
 
 const TInt WAIT_SLICE = 200;
 
@@ -59,8 +61,7 @@ struct S_network{
    RConnection connection;
 };
 S_network *network;
-TUint32 last_iap;    //access point of the last connection
-TBool reuse_iap;
+TUint32 used_iap, wanted_iap;    //0 = unknown, or chosen by the system
 
 void CloseNetworkIfUnused(){
    for(TUint i=0; i<sizeof(sockets)/sizeof(*sockets); ++i)
@@ -75,6 +76,27 @@ void CloseNetworkIfUnused(){
    }
 }
 
+TInt StartWantedAccessPoint(){
+   RTimer timer;
+   TInt err = timer.CreateLocal();
+   if(err)
+      return err;
+   TCommDbConnPref pref;
+   pref.SetIapId(wanted_iap);
+   pref.SetDialogPreference(ECommDbDialogPrefDoNotPrompt);
+   pref.SetDirection(ECommDbConnectionDirectionOutgoing);
+   TRequestStatus status;
+   network->connection.Start(pref, status);
+   err = WaitFor(status, timer, START_TIMEOUT);
+   if(err){
+      network->connection.Stop();
+      User::WaitForRequest(status);
+   }else
+      err = status.Int();
+   timer.Close();
+   return err;
+}
+
 // Starts the connection explicitly: choosing an access point must not count as connect time.
 TInt OpenNetwork(){
    if(network)
@@ -84,21 +106,12 @@ TInt OpenNetwork(){
       return KErrNoMemory;
    TInt err = network->serv.Connect();
    if(!err && !network->connection.Open(network->serv)){
-      err = KErrNotFound;
-      if(reuse_iap && last_iap){
-         TCommDbConnPref pref;
-         pref.SetIapId(last_iap);
-         pref.SetDialogPreference(ECommDbDialogPrefDoNotPrompt);
-         pref.SetDirection(ECommDbConnectionDirectionOutgoing);
-         err = network->connection.Start(pref);
-      }
-      if(err)
-         err = network->connection.Start();
-      if(err || network->connection.GetIntSetting(_L("IAP\\Id"), last_iap))
-         last_iap = 0;
+      err = wanted_iap ? StartWantedAccessPoint() : network->connection.Start();
+      if(err || network->connection.GetIntSetting(_L("IAP\\Id"), used_iap))
+         used_iap = 0;
       if(err)
          network->connection.Close();
-      if(err!=KErrCancel)
+      if(!wanted_iap && err!=KErrCancel)
          err = KErrNone;   //sockets select a connection themselves
    }
    if(err)
@@ -132,6 +145,13 @@ TInt Resolve(const THostName &name, TInetAddr &addr){
    TInt err = timer.CreateLocal();
    if(err)
       return err;
+   if(IsLocalHostName(name)){
+      err = FindLocalHost(network->serv, network->connection, timer, WaitFor, name, addr);
+      if(!err || err==KErrCancel){
+         timer.Close();
+         return err;
+      }
+   }
    RHostResolver resolver;
    err = network->connection.SubSessionHandle() ?
       resolver.Open(network->serv, KAfInet, KProtocolInetUdp, network->connection) :
@@ -327,7 +347,9 @@ int XplSocketFailed(int fd){
    return fd<0 || fd>=int(sizeof(sockets)/sizeof(*sockets)) || !sockets[fd] || sockets[fd]->error || sockets[fd]->eof;
 }
 
-void XplReuseAccessPoint(int reuse){ reuse_iap = reuse; }
+// 0 lets the system or the user choose.
+void XplWantAccessPoint(unsigned iap){ wanted_iap = iap; }
+unsigned XplUsedAccessPoint(){ return used_iap; }
 
 int getsockopt(int fd, int, int, void *value, socklen_t*){
    S_socket *s = Get(fd);

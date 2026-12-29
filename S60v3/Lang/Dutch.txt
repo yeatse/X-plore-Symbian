@@ -9,3 +9,5 @@ Kies 7z-bestandslocatie:
 Zip / 7z
 7z-bestand is aangemaakt
 Geen vrije schijfletter
+SMB-schijf koppelen bij starten
+Koppelt bij het starten van het programma de laatste SMB-schijf met het opgeslagen wachtwoord.

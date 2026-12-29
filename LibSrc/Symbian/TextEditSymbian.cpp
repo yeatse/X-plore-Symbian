@@ -455,7 +455,8 @@ class C_text_editor_Symbian: public C_text_editor_common,
             DrawDeferred();
          }
          ActivateL();
-         CEikEdwin::SetSelectionL(pos, sel); //ActivateL may change cursor position, so reset it here
+         if(!mask_password)       //the control is empty then
+            CEikEdwin::SetSelectionL(pos, sel); //ActivateL may change cursor position, so reset it here
 
          CEikEdwin::SetFocus(true);
          //CEikEdwin::SetSelectionL(cursor_pos, cursor_sel);

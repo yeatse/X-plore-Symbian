@@ -2,6 +2,9 @@
 #include <E32Std.h>
 #endif
 #include "Main.h"
+#ifdef XPLORE_SMB7Z
+#include "Explorer\Main_Explorer.h"
+#endif
 
 //----------------------------
 #ifdef __SYMBIAN32__
@@ -149,6 +152,14 @@ namespace win{
 
 bool C_client::OpenFileBySystem(const wchar *filename, dword app_uid){
 
+#ifdef XPLORE_SMB7Z
+   Cstr_w local = filename;
+   if(!reinterpret_cast<C_explorer_client*>(this)->MakeLocalCopy(local, false))
+      return true;            //already reported
+   bool copied = (local!=filename);
+   filename = local;
+#endif
+
 #ifdef __SYMBIAN32__
 
    E_FILE_TYPE ft = DetermineFileType(text_utils::GetExtension(filename));
@@ -194,7 +205,12 @@ bool C_client::OpenFileBySystem(const wchar *filename, dword app_uid){
    }
 #endif   //__SYMBIAN32__
 
-   return system::OpenFileBySystem(*this, filename, app_uid);
+   bool ok = system::OpenFileBySystem(*this, filename, app_uid);
+#ifdef XPLORE_SMB7Z
+   if(!ok && copied)
+      reinterpret_cast<C_explorer_client*>(this)->DeleteCachePath();
+#endif
+   return ok;
 }
 
 //----------------------------

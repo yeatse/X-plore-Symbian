@@ -9,3 +9,5 @@ Choose 7z file location:
 Zip / 7z
 7z archive created
 No free drive letter
+Mount SMB drive at startup
+Connects to the last SMB drive with the saved password when the program starts.

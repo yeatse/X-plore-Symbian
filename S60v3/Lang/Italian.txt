@@ -9,3 +9,5 @@ Scegli destinazione file 7z:
 Zip / 7z
 Archivio 7z creato
 Nessuna lettera di unità libera
+Connetti unità SMB all'avvio
+All'avvio del programma connette l'ultima unità SMB con la password salvata.

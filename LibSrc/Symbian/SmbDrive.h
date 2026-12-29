@@ -12,7 +12,8 @@ struct S_address{
 
 char FreeLetter();
 // Returns 0 on failure. The error stays empty without a free letter or memory.
-char Mount(const S_address &address, const Cstr_w &password, Cstr_w &error);
+// With access_point 0 the system chooses one. It returns the one in use.
+char Mount(const S_address &address, const Cstr_w &password, Cstr_w &error, dword &access_point);
 void Unmount();
 bool IsDrive(char letter);
 bool IsPath(const wchar *path);

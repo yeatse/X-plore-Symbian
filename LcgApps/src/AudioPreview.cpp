@@ -1,5 +1,8 @@
 #include "Main.h"
 #include "AudioPreview.h"
+#ifdef XPLORE_SMB7Z
+#include "Explorer\Main_Explorer.h"
+#endif
 
 //----------------------------
 
@@ -75,6 +78,10 @@ bool C_client_audio_preview::SetMode(const wchar *fn, byte &volume, const wchar 
 
 C_client_audio_preview::C_mode_this::~C_mode_this(){
    app.UpdateGraphicsFlags(0, IG_USE_MEDIA_KEYS);
+#ifdef XPLORE_SMB7Z
+   plr = NULL;
+   reinterpret_cast<C_explorer_client&>(app).DeleteLocalCopy();
+#endif
 }
 
 //----------------------------

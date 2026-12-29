@@ -9,3 +9,5 @@ sunucu/paylaşım veya kullanıcı@sunucu/paylaşım girin. Şifreyi ayrıca gir
 Zip / 7z
 7z arşivi oluşturuldu
 Boş sürücü harfi yok
+Başlangıçta SMB sürücüsünü bağla
+Program başlarken kayıtlı parolayla son SMB sürücüsüne bağlanır.
