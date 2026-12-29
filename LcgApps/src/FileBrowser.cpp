@@ -1752,14 +1752,10 @@ void C_client_file_mgr::C_mode_long_operation::DrawContent() const{
       app.DrawDialogBase(rc, false, &rc_in);
       app.SetClipRect(rc_in);
                               //file name
-      app.DrawString(fn, rc_in.x+app.fdb.cell_size_x/2, rc_in.y, UI_FONT_BIG, 0, col_text, -(rc_in.sx-app.fdb.cell_size_x/2));
-      switch(operation){
-      case OPERATION_DELETE:
-         break;
-      case OPERATION_COPY:
-      case OPERATION_MOVE:
-         break;
-      }
+      if(operation==OPERATION_DELETE)
+         app.DrawString(fn, rc_in.x+app.fdb.cell_size_x/2, rc_in.y, UI_FONT_BIG, 0, col_text, -(rc_in.sx-app.fdb.cell_size_x/2));
+      else
+         ((C_client&)app).DrawProgressText(rc_in, fn, progress_1, col_text);
       app.ResetClipRect();
                               //draw total progress
       app.DrawDialogBase(rc, false, &progress_1.rc);
@@ -1775,7 +1771,7 @@ void C_client_file_mgr::C_mode_long_operation::DrawContent() const{
 #endif
          rc_in.y += app.fdb.line_spacing*2;
          app.DrawDialogBase(rc, false, &rc_in);
-         app.DrawString(app.GetText(TXT_TOTAL_SIZE), rc_in.x+app.fdb.cell_size_x/2, rc_in.y, UI_FONT_BIG, 0, col_text);
+         ((C_client&)app).DrawProgressText(rc_in, app.GetText(TXT_TOTAL_SIZE), progress_2, col_text);
                                  //draw total progress
          app.DrawDialogBase(rc, false, &progress_2.rc);
          app.DrawProgress(progress_2);

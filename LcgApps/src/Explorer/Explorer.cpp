@@ -41,7 +41,7 @@ const dword MAX_WRITE_TEXT_LEN = 256000;
                               //Symbian UID
 #ifdef __SYMBIAN_3RD__
 #pragma data_seg(".SYMBIAN")
-SYMBIAN_UID(0xa0000bcd, 0x1e000)
+SYMBIAN_UID(0xa000b86e, 0x1e000)
 #else
 #pragma data_seg(".E32_UID")
 SYMBIAN_UID(0x20009598)
@@ -472,7 +472,10 @@ void C_explorer_client::FocusChange(bool foreground){
          }
          break;
       }
-      DeleteCachePath();
+#ifdef XPLORE_SMB7Z
+      if(!keep_copy)
+#endif
+         DeleteCachePath();
       /*
    }else{
       if(mode)
@@ -675,6 +678,9 @@ void C_explorer_client::SaveQuickFolders() const{
 
 void C_explorer_client::DeleteCachePath(){
 
+#ifdef XPLORE_SMB7Z
+   keep_copy = false;
+#endif
    if(temp_path){
       Cstr_w tmp = temp_path;
       tmp = tmp.Left(tmp.Length()-1);
@@ -735,6 +741,7 @@ C_explorer_client::C_explorer_client():
    quick_folders_loaded(false)
 #ifdef XPLORE_SMB7Z
    , preview_copy(false)
+   , keep_copy(false)
 #endif
 {
    temp_path =
@@ -751,9 +758,9 @@ C_explorer_client::C_explorer_client():
 C_explorer_client::~C_explorer_client(){
 #ifdef XPLORE_SMB7Z
    smb::Unmount();
+   if(!keep_copy)
 #endif
-
-   DeleteCachePath();
+      DeleteCachePath();
 }
 
 //----------------------------

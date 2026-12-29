@@ -1,4 +1,4 @@
-#{"X-plore"},(0xa0000bcd),1,66,0
+#{"X-plore"},(0xa000b86e),1,66,0
 %{"Lonely Cat Games"}
 :"Lonely Cat Games"
 ; S60 3rd Edition and 5th Edition
@@ -12,6 +12,6 @@
 "Xplore_reg.rsc"   - "!:\private\10003a3f\import\apps\Xplore_reg.rsc"
 "Xplore.mif"            - "!:\resource\apps\Xplore.mif"
 
-"Data.dta"            - "!:\private\a0000bcd\Explorer\Data.dta"
+"Data.dta"            - "!:\private\a000b86e\Explorer\Data.dta"
 
-"..\..\LcgApps\res\Explorer\License.txt"                - "!:\private\a0000bcd\Explorer\License.txt"
+"..\..\LcgApps\res\Explorer\License.txt"                - "!:\private\a000b86e\Explorer\License.txt"

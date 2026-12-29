@@ -207,7 +207,12 @@ bool C_client::OpenFileBySystem(const wchar *filename, dword app_uid){
 
    bool ok = system::OpenFileBySystem(*this, filename, app_uid);
 #ifdef XPLORE_SMB7Z
-   if(!ok && copied)
+   if(ok){
+      Cstr_w ext = text_utils::GetExtension(filename);
+      ext.ToLower();
+      if(ext==L"sis" || ext==L"sisx" || ext==L"jar" || ext==L"jad")
+         reinterpret_cast<C_explorer_client*>(this)->keep_copy = true;
+   }else if(copied)
       reinterpret_cast<C_explorer_client*>(this)->DeleteCachePath();
 #endif
    return ok;

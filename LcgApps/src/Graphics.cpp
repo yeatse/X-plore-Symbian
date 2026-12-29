@@ -419,7 +419,9 @@ void C_client::PrepareProgressBarDisplay(E_TEXT_ID title, const wchar *txt, S_pr
    pd.progress.rc = S_rect(rc.x+fdb.letter_size_x, rc.y+fdb.line_spacing*7/4, rc.sx-fdb.letter_size_x*2, GetProgressbarHeight());
    if(txt){
       pd.progress.rc.y += fdb.line_spacing;
-      DrawString(txt, rc.x+fdb.letter_size_x/2, rc.y+GetDialogTitleHeight(), UI_FONT_BIG, 0, 0xff000000, -(rc.sx-fdb.letter_size_x));
+      pd.rc = rc;
+      pd.txt = txt;
+      DrawProgressText(S_rect(rc.x, rc.y+GetDialogTitleHeight(), rc.sx, fdb.line_spacing), txt, pd.progress, 0xff000000);
    }
    DrawProgress(pd.progress);
    pd.progress.total = progress_total;
@@ -434,10 +436,37 @@ void C_client::PrepareProgressBarDisplay(E_TEXT_ID title, const wchar *txt, S_pr
 
 //----------------------------
 
+void C_client::DrawProgressText(const S_rect &rc, const wchar *txt, const C_progress_indicator &pi, dword color){
+
+   const int border = fdb.letter_size_x/2;
+   int sx = rc.sx-border*2;
+   dword total = pi.total, pos = Min(dword(pi.pos), total);
+   if(total){
+                              //don't make math overflow
+      while(total>=0x1000000)
+         total >>= 1, pos >>= 1;
+      Cstr_w s;
+      s<<int(pos*100/total) <<L'%';
+      int w = GetTextWidth(s, UI_FONT_BIG);
+      DrawString(s, rc.x+border+sx-w, rc.y, UI_FONT_BIG, 0, color);
+      sx -= w+border;
+   }
+   DrawString(txt, rc.x+border, rc.y, UI_FONT_BIG, 0, color, -sx);
+}
+
+//----------------------------
+
 bool C_client::DisplayProgressBar(dword pos, void *context){
 
    S_progress_display_help *pp = (S_progress_display_help*)context;
    pp->progress.pos = pos;
+   if(pp->txt){
+      C_client &app = *pp->_this;
+      S_rect rc(pp->rc.x, pp->rc.y+app.GetDialogTitleHeight(), pp->rc.sx, app.fdb.line_spacing);
+      app.DrawDialogBase(pp->rc, false, &rc);
+      app.DrawProgressText(rc, pp->txt, pp->progress, 0xff000000);
+      app.AddDirtyRect(rc);
+   }
    pp->_this->DrawProgress(pp->progress);
    if(pp->need_update_whole_screen){
       pp->need_update_whole_screen = false;
