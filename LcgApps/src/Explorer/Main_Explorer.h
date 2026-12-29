@@ -523,6 +523,8 @@ public:
 // Returns false after an error, which is shown, or when cancelled.
    bool MakeLocalCopy(Cstr_w &fn, bool preview);
    void DeleteLocalCopy();
+                              //installer may still read the package after X-plore is closed or gets focus
+   bool keep_copy;
 #endif
    void DeleteCachePath();
 
