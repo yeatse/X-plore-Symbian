@@ -246,6 +246,11 @@ public:
    virtual void ScreenChanged() = 0;
    virtual void StartDrawing() = 0;
    virtual void StopDrawing() = 0;
+#ifdef XPLORE_BELLE
+//----------------------------
+// Keep this part of the window unpainted, so that the video surface behind the window is visible. NULL = paint everything.
+   virtual void SetVideoRect(const S_rect *rc) = 0;
+#endif
 #endif
 #ifdef BADA
    virtual void *GetCanvas() = 0;

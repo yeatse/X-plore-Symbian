@@ -1187,6 +1187,7 @@ class IGraph_imp: public IGraph, public C_cc{
 #ifdef XPLORE_BELLE
       split_input(false),
       split_resize(NULL),
+      video_rect(0, 0, 0, 0),
 #endif
       bbuf_dev(NULL),
       bbuf_gc(NULL),
@@ -1442,8 +1443,41 @@ class IGraph_imp: public IGraph, public C_cc{
       dsa.LOG("Draw");
 #endif
       CWindowGc &gc = SystemGc();
+#ifdef XPLORE_BELLE
+      if(rc.Intersects(video_rect)){
+         TRegionFix<8> region(rc);
+         region.SubRect(video_rect);
+         for(int i=0; i<region.Count(); i++)
+            gc.BitBlt(region[i].iTl, backbuffer, region[i]);
+         return;
+      }
+#endif
       gc.BitBlt(rc.iTl, backbuffer, rc);
    }
+
+//----------------------------
+#ifdef XPLORE_BELLE
+   TRect video_rect;
+
+   virtual void SetVideoRect(const S_rect *rc){
+
+      TRect r(0, 0, 0, 0);
+      if(rc)
+         r = TRect(rc->x, rc->y, rc->Right(), rc->Bottom());
+      if(r==video_rect)
+         return;
+      const TRect old = video_rect;
+      video_rect = r;
+                              //shown until the video surface is attached
+      if(rc)
+         Window().SetBackgroundColor(KRgbBlack);
+      if(!old.IsEmpty())
+         DrawNow(old);
+      if(!r.IsEmpty())
+         DrawNow(r);
+      CEikonEnv::Static()->WsSession().Flush();
+   }
+#endif
 
 //----------------------------
 // Standard blitting by system.

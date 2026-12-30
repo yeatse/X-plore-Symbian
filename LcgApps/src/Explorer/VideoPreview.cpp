@@ -8,11 +8,16 @@
 
 //----------------------------
 #if defined __SYMBIAN32__// && defined __SYMBIAN_3RD__
-#ifdef __SYMBIAN_3RD__
+#ifdef XPLORE_BELLE
+#include "../../../Belle/VideoPlayer2.h"
+typedef CVideoPlayerUtility2 t_player;
+#elif defined __SYMBIAN_3RD__
 #include <VideoPlayer.h>
+typedef CVideoPlayerUtility t_player;
 #else
 #include <mda\common\controller.h>
 class CVideoPlayerUtility;
+typedef CVideoPlayerUtility t_player;
 class TMMFEvent;
 class MVideoPlayerUtilityObserver{
 public:
@@ -32,8 +37,13 @@ class C_simple_video_player_imp: public C_simple_video_player, public MVideoPlay
    public:
       inline RWindow &Window() const{ return CCoeControl::Window(); }
    } *ctrl;
-   CVideoPlayerUtility *plr;
+   IGraph *igraph;
+   t_player *plr;
    bool inited, finished, open_err;
+   bool open_done;            //opening finished, possibly before asw was started
+#ifdef XPLORE_BELLE
+   bool has_window;           //window was added to the player
+#endif
    dword init_volume;
 
    CActiveSchedulerWait *asw;
@@ -84,11 +94,19 @@ class C_simple_video_player_imp: public C_simple_video_player, public MVideoPlay
 #endif
 //----------------------------
 
+   void OpenDone(){
+      open_done = true;
+      if(asw && asw->IsStarted())
+         asw->AsyncStop();
+   }
+
+//----------------------------
+
    virtual void MvpuoOpenComplete(TInt err){
       if(err){
          open_err = true;
          finished = true;
-         asw->AsyncStop();
+         OpenDone();
       }else{
 #ifdef __SYMBIAN_3RD__
          plr->Prepare();
@@ -104,21 +122,20 @@ class C_simple_video_player_imp: public C_simple_video_player, public MVideoPlay
 //----------------------------
 
    virtual void MvpuoPrepareComplete(TInt err){
-      /*
-      if(err){
-#ifdef _DEBUG
-         Fatal("prep err", err);
-#endif
+#ifdef XPLORE_BELLE
+                              //partial playback: some of the tracks can't be played
+      if(err && err!=KErrMMPartialPlayback){
          open_err = true;
          finished = true;
-      }else*/
+      }else
+#endif
       {
          inited = true;
          SetVolume(init_volume);
          SetClipRect(rc_clip);
          Resume();
       }
-      asw->AsyncStop();
+      OpenDone();
    }
 
 //----------------------------
@@ -147,16 +164,18 @@ class C_simple_video_player_imp: public C_simple_video_player, public MVideoPlay
       rc_clip = _rc_clip;
       if(inited){
 #if 1
-         TSize sz;
-#ifdef __SYMBIAN_3RD__
+         TSize sz(0, 0);
+#ifdef XPLORE_BELLE
+         TRAP_IGNORE(plr->VideoFrameSizeL(sz));
+#elif defined __SYMBIAN_3RD__
          plr->VideoFrameSizeL(sz);
 #else
 #ifndef _DEBUG
          mcv_VideoFrameSizeL(plr, sz);
 #endif
 #endif
-         int sx = Min(sz.iWidth, rc_clip.sx);
-         int sy = Min(sz.iHeight, rc_clip.sy);
+         int sx = sz.iWidth;
+         int sy = sz.iHeight;
          /*
          int x = rc_clip.x + (rc_clip.sx-sx)/2;
          int y = rc_clip.y;
@@ -190,7 +209,14 @@ class C_simple_video_player_imp: public C_simple_video_player, public MVideoPlay
 #endif
          rc = TRect(rc_play.x, rc_play.y, rc_play.Right(), rc_play.Bottom());
          clip = rc;
-#ifdef __SYMBIAN_3RD__
+#ifdef XPLORE_BELLE
+         if(rc.IsEmpty())
+            return;
+         igraph->SetVideoRect(&rc_play);
+         TRAPD(err, SetVideoWindowL());
+         if(err)
+            igraph->SetVideoRect(NULL);
+#elif defined __SYMBIAN_3RD__
          plr->SetDisplayWindowL(CEikonEnv::Static()->WsSession(), *CCoeEnv::Static()->ScreenDevice(), ctrl->Window(), rc, clip);
 #else
 #ifndef _DEBUG
@@ -199,6 +225,23 @@ class C_simple_video_player_imp: public C_simple_video_player, public MVideoPlay
 #endif
       }
    }
+
+#ifdef XPLORE_BELLE
+//----------------------------
+
+   void SetVideoWindowL(){
+      RWindow &win = ctrl->Window();
+      if(!has_window){
+         plr->AddDisplayWindowL(CEikonEnv::Static()->WsSession(), *CCoeEnv::Static()->ScreenDevice(), win, rc, clip);
+         has_window = true;
+      }else{
+         plr->SetWindowClipRectL(win, clip);
+         plr->SetVideoExtentL(win, rc);
+      }
+   }
+
+//----------------------------
+#endif
 
    virtual bool IsAudioOnly() const{
       return inited && rc_play.sy==0;
@@ -211,20 +254,28 @@ class C_simple_video_player_imp: public C_simple_video_player, public MVideoPlay
       //plr->GetFrameL(EColor16MU);
    }
 public:
-   C_simple_video_player_imp(C_application_base &_app, IGraph *igraph, dword vol):
+   C_simple_video_player_imp(C_application_base &_app, IGraph *_igraph, dword vol):
       plr(NULL),
       asw(NULL),
       open_err(false),
+      open_done(false),
+#ifdef XPLORE_BELLE
+      has_window(false),
+#endif
       inited(false),
       finished(false),
       init_volume(vol),
-      ctrl((C_ctrl*)igraph->GetCoeControl())
+      ctrl((C_ctrl*)_igraph->GetCoeControl()),
+      igraph(_igraph)
    {
    }
    ~C_simple_video_player_imp(){
       delete asw;
 #ifdef __SYMBIAN_3RD__
       delete plr;
+#ifdef XPLORE_BELLE
+      igraph->SetVideoRect(NULL);
+#endif
 #else
       delete (CBase*)plr;
       lib_mcv.Close();
@@ -282,11 +333,19 @@ public:
          return false;
 #else
       asw = new(true) CActiveSchedulerWait;
+#ifdef XPLORE_BELLE
+      TRAPD(err, plr = CVideoPlayerUtility2::NewL(*this, EMdaPriorityNormal, EMdaPriorityPreferenceNone);
+         plr->OpenFileL(TPtrC((word*)fname, StrLen(fname))));
+      if(err)
+         return false;
+#else
       plr = CVideoPlayerUtility::NewL(*this, EMdaPriorityNormal, EMdaPriorityPreferenceNone, CEikonEnv::Static()->WsSession(), *CCoeEnv::Static()->ScreenDevice(),
          ctrl->Window(), rc, clip);
       plr->OpenFileL(TPtrC((word*)fname, StrLen(fname)));
 #endif
-      asw->Start();
+#endif
+      if(!open_done)
+         asw->Start();
       delete asw;
       asw = NULL;
       return !open_err;
