@@ -10,7 +10,9 @@
 
 namespace {
 
-const TInt BUFFER_SIZE = 32*1024;
+const TInt BUFFER_SIZE = 64*1024;
+const TInt DIRECT_SIZE = 4*1024;    //parts from this size are transferred without copying
+const TInt WINDOW_SIZE = 256*1024;
 const TInt WRITE_TIMEOUT = 8000;
 const TInt RESOLVE_TIMEOUT = 15000;
 const TInt START_TIMEOUT = 20000;
@@ -41,6 +43,20 @@ TInt WaitFor(TRequestStatus &status, RTimer &timer, TInt ms){
    return KErrTimedOut;
 }
 
+int MapError(TInt err){
+   switch(err){
+   case KErrNone: return 0;
+   case KErrNoMemory: return ENOMEM;
+   case KErrTimedOut: return ETIMEDOUT;
+   case KErrCouldNotConnect: return ECONNREFUSED;
+   case KErrNotReady: return ENOTCONN;
+   case KErrEof:
+   case KErrDisconnected: return ECONNRESET;
+   case KErrPermissionDenied: return EACCES;
+   default: return EIO;
+   }
+}
+
 struct S_socket{
    RSocket sock;
    RTimer timer;
@@ -51,6 +67,27 @@ struct S_socket{
    TUint8 *in, *out;
 
    TInt Wait(TInt ms){ return WaitFor(status, timer, ms<0 ? KMaxTInt : ms); }
+
+   // Returns the number of bytes, 0 also after a timeout or an error.
+   TInt Receive(TUint8 *dst, TInt size, TInt ms){
+      TPtr8 data(dst, size);
+      TSockXfrLength len;
+      sock.RecvOneOrMore(data, 0, status, len);
+      TInt wait = Wait(ms);
+      if(wait){
+         // A request left behind would complete into the active scheduler.
+         sock.CancelRecv();
+         User::WaitForRequest(status);
+      }
+      TInt err = status.Int();
+      if(err==KErrEof)
+         eof = ETrue;
+      else if(err && err!=KErrCancel)
+         error = MapError(err);
+      if(wait==KErrCancel)
+         error = MapError(wait);
+      return data.Length();
+   }
 };
 
 S_socket *sockets[4];
@@ -126,20 +163,6 @@ S_socket *Get(int fd){
    return NULL;
 }
 
-int MapError(TInt err){
-   switch(err){
-   case KErrNone: return 0;
-   case KErrNoMemory: return ENOMEM;
-   case KErrTimedOut: return ETIMEDOUT;
-   case KErrCouldNotConnect: return ECONNREFUSED;
-   case KErrNotReady: return ENOTCONN;
-   case KErrEof:
-   case KErrDisconnected: return ECONNRESET;
-   case KErrPermissionDenied: return EACCES;
-   default: return EIO;
-   }
-}
-
 TInt Resolve(const THostName &name, TInetAddr &addr){
    RTimer timer;
    TInt err = timer.CreateLocal();
@@ -204,7 +227,7 @@ int socket(int, int, int){
    }
    s->connecting = s->eof = EFalse;
    s->error = s->pos = s->count = 0;
-   s->in = (TUint8*)User::Alloc(BUFFER_SIZE*2);
+   s->in = (TUint8*)User::Alloc(BUFFER_SIZE+DIRECT_SIZE);
    s->out = s->in+BUFFER_SIZE;
    TInt err = s->in ? s->timer.CreateLocal() : KErrNoMemory;
    if(!err)
@@ -220,6 +243,9 @@ int socket(int, int, int){
       return -1;
    }
    s->sock.SetOpt(KSoTcpNoDelay, KSolInetTcp, 1);
+   // Large enough for data that arrives while the program is busy. What the system does not allow is ignored.
+   for(TInt size=WINDOW_SIZE; size>=65536 && s->sock.SetOpt(KSoTcpRecvWinSize, KSolInetTcp, size); size /= 2){}
+   for(TInt size=WINDOW_SIZE; size>=65536 && s->sock.SetOpt(KSoTcpSendWinSize, KSolInetTcp, size); size /= 2){}
    sockets[fd] = s;
    return fd;
 }
@@ -270,24 +296,8 @@ int poll(struct pollfd *p, unsigned count, int timeout){
       s->error = MapError(s->status.Int());
    }
    if(!s->error && s->pos==s->count && !s->eof && (p->events&(POLLIN|POLLOUT))==POLLIN){
-      TPtr8 data(s->in, BUFFER_SIZE);
-      TSockXfrLength len;
-      s->sock.RecvOneOrMore(data, 0, s->status, len);
-      TInt wait = s->Wait(timeout);
-      if(wait){
-         // A request left behind would complete into the active scheduler.
-         s->sock.CancelRecv();
-         User::WaitForRequest(s->status);
-      }
-      TInt err = s->status.Int();
       s->pos = 0;
-      s->count = data.Length();
-      if(err==KErrEof)
-         s->eof = ETrue;
-      else if(err && err!=KErrCancel)
-         s->error = MapError(err);
-      if(wait==KErrCancel)
-         s->error = MapError(wait);
+      s->count = s->Receive(s->in, BUFFER_SIZE, timeout);
    }
    if(s->error)
       p->revents |= POLLERR;
@@ -303,11 +313,18 @@ ssize_t readv(int fd, const struct iovec *iov, int count){
    if(!s)
       return -1;
    ssize_t done = 0;
-   for(int i=0; i<count && s->pos<s->count; ++i){
+   for(int i=0; i<count; ++i){
       TInt n = Min(TInt(iov[i].iov_len), s->count-s->pos);
       Mem::Copy(iov[i].iov_base, s->in+s->pos, n);
       s->pos += n;
       done += n;
+      TInt rest = iov[i].iov_len-n;
+      if(rest){
+         // The caller expects this data, so it is on its way.
+         if(rest>=DIRECT_SIZE && !s->error && !s->eof)
+            done += s->Receive((TUint8*)iov[i].iov_base+n, rest, 1000);
+         break;
+      }
    }
    if(!done && !s->eof){
       errno = s->error ? s->error : EAGAIN;
@@ -320,14 +337,21 @@ ssize_t writev(int fd, const struct iovec *iov, int count){
    S_socket *s = Get(fd);
    if(!s)
       return -1;
-   TInt total = 0;
-   for(int i=0; i<count && total<BUFFER_SIZE; ++i){
-      TInt n = Min(TInt(iov[i].iov_len), BUFFER_SIZE-total);
-      Mem::Copy(s->out+total, iov[i].iov_base, n);
-      total += n;
+   TPtrC8 data;
+   if(count && iov[0].iov_len>=size_t(DIRECT_SIZE))
+      data.Set((const TUint8*)iov[0].iov_base, Min(TInt(iov[0].iov_len), BUFFER_SIZE));
+   else{
+      TInt size = 0;
+      for(int i=0; i<count && size<DIRECT_SIZE; ++i){
+         TInt n = Min(TInt(iov[i].iov_len), DIRECT_SIZE-size);
+         Mem::Copy(s->out+size, iov[i].iov_base, n);
+         size += n;
+      }
+      data.Set(s->out, size);
    }
+   const TInt total = data.Length();
    if(!s->error && total){
-      s->sock.Write(TPtrC8(s->out, total), s->status);
+      s->sock.Write(data, s->status);
       if(s->Wait(WRITE_TIMEOUT)){
          s->sock.CancelWrite();
          User::WaitForRequest(s->status);
@@ -345,6 +369,13 @@ ssize_t writev(int fd, const struct iovec *iov, int count){
 
 int XplSocketFailed(int fd){
    return fd<0 || fd>=int(sizeof(sockets)/sizeof(*sockets)) || !sockets[fd] || sockets[fd]->error || sockets[fd]->eof;
+}
+
+// Returns poll events, 0 after the timeout, or a negative value.
+int XplWaitSocket(int fd, int events, int timeout){
+   struct pollfd p = { fd, short(events), 0 };
+   int n = poll(&p, 1, timeout);
+   return n>0 ? p.revents : n;
 }
 
 // 0 lets the system or the user choose.

@@ -129,6 +129,15 @@ public:
          MemCpy(mem, curr, rl1);
          len -= rl1;
          mem = (byte*)mem + rl1;
+         if(len>=CACHE_SIZE){
+                              //large part, read it directly
+            TPtr8 desc((byte*)mem, len);
+            if(file.Read(desc))
+               desc.Zero();
+            curr = top = base;
+            curr_pos += desc.Size();
+            return (dword(desc.Size())==len);
+         }
          dword sz = ReadCache();
          top = base + sz;
          curr_pos += sz;
@@ -247,6 +256,11 @@ public:
 
    virtual C_file::E_WRITE_STATUS Write(const void *mem, dword len){
 
+      if(len>=CACHE_SIZE){
+                              //large part, write it directly
+         C_file::E_WRITE_STATUS ws = WriteFlush();
+         return ws ? ws : WriteData(mem, len);
+      }
                               //put into cache
       while((curr-base)+len > CACHE_SIZE){
          dword sz = CACHE_SIZE - (curr-base);
@@ -268,6 +282,7 @@ public:
 
 //----------------------------
 
+   C_file::E_WRITE_STATUS WriteData(const void *mem, dword len);
    virtual C_file::E_WRITE_STATUS WriteFlush();
 
 //----------------------------
@@ -296,24 +311,23 @@ public:
 
 //----------------------------
 
+C_file::E_WRITE_STATUS C_file_write::WriteData(const void *mem, dword len){
+
+   switch(file.Write(TPtrC8((const byte*)mem, len))){
+   case KErrNone: return C_file::WRITE_OK;
+   case KErrDiskFull: return C_file::WRITE_DISK_FULL;
+   default: return C_file::WRITE_FAIL;
+   }
+}
+
+//----------------------------
+
 C_file::E_WRITE_STATUS C_file_write::WriteFlush(){
 
    dword sz = top-base;
-   if(sz){
-      int err = file.Write(TPtrC8(base, sz));
-      if(err){
-                        //avoid flushing in destructor, so that this error is not repeated
-         curr = top = base;
-         switch(err){
-         case KErrDiskFull:
-            return C_file::WRITE_DISK_FULL;
-         default:
-            return C_file::WRITE_FAIL;
-         }
-      }
-   }
+                        //empty the cache first, so that an error is not repeated in destructor
    curr = top = base;
-   return C_file::WRITE_OK;
+   return sz ? WriteData(base, sz) : C_file::WRITE_OK;
 }
 
 //----------------------------

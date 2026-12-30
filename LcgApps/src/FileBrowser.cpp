@@ -1363,7 +1363,8 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
    if(!(frame_count&31))
       return;
                               //do some task (watch spent time)
-   dword end_time = GetTickTime() + 50;
+                              //copy longer at once, transfers should not stop often
+   dword end_time = GetTickTime() + (operation==OPERATION_COPY || operation==OPERATION_MOVE ? 200 : 50);
    E_TEXT_ID err_title = TXT_NULL;
    Cstr_w err;
    const C_zip_package *arch = GetFileBrowser().arch;
@@ -1436,7 +1437,7 @@ void C_client_file_mgr::C_mode_long_operation::Tick(dword time, bool &redraw){
                      err = fn;
                   }else{
                      C_file::E_WRITE_STATUS st = fl_dst.Write(buf, copy_size);
-                     if(!st)
+                     if(!st && fl_src->IsEof())
                         st = fl_dst.WriteFlush();
                      if(st){
                                  //write error
@@ -1938,7 +1939,7 @@ bool C_client_file_mgr::CopyFile(C_file &fl_src, const wchar *src_name, const wc
       return false;
    }
    int sz = fl_src.GetFileSize();
-   const int BUF_SIZE = 16384;
+   const int BUF_SIZE = 65536;
 
    S_progress_display_help ip(this);
    ip.progress1.total = total_prog_size;

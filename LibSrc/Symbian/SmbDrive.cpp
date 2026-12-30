@@ -13,6 +13,7 @@
 extern "C" int XplSocketFailed(int fd);
 extern "C" void XplWantAccessPoint(unsigned iap);
 extern "C" unsigned XplUsedAccessPoint();
+extern "C" int XplWaitSocket(int fd, int events, int timeout);
 
 namespace smb{
 
@@ -394,6 +395,77 @@ bool Space(C_dir::S_size *total, C_dir::S_size *available){
    return false;
 }
 
+enum{
+   SMALL_BLOCK = 16*1024,  //first read, enough for file headers
+   BLOCK = 64*1024,        //what one SMB credit allows
+   MAX_QUEUED = 4,
+   EVENT_OUT = 4,          //POLLOUT
+};
+
+// Part of a file, with its data behind it. libsmb2 uses it until the callback, so while a request is
+// pending on a lost connection, the block stays allocated until libsmb2 gives the request up.
+struct S_block{
+   dword offset, size;
+   int result;
+   bool done, orphan;
+   byte *Data(){ return (byte*)(this+1); }
+   dword End() const{ return offset+size; }
+
+   static S_block *Create(dword offset, dword size, dword capacity){
+      S_block *b = (S_block*)User::Alloc(sizeof(S_block)+capacity);
+      if(b){
+         b->offset = offset;
+         b->size = size;
+         b->result = 0;
+         b->done = b->orphan = false;
+      }
+      return b;
+   }
+   static void Release(S_block *b, bool pending){
+      if(pending && !b->done)
+         b->orphan = true;
+      else
+         User::Free(b);
+   }
+   static void Done(smb2_context*, int status, void*, void *context){
+      S_block *b = (S_block*)context;
+      b->result = status;
+      b->done = true;
+      if(b->orphan)
+         User::Free(b);
+   }
+};
+
+// Requests sent ahead have no timeout of their own, since their replies may wait while the program is busy.
+class C_no_timeout{
+   smb2_context *ctx;
+public:
+   C_no_timeout(smb2_context *c): ctx(c){ smb2_set_timeout(ctx, 0); }
+   ~C_no_timeout(){ smb2_set_timeout(ctx, TIMEOUT); }
+};
+
+// Waits until the block is done, or with NULL only until all requests are sent. Closes the connection on failure.
+static bool Exchange(C_share &s, const S_block *b){
+   C_no_timeout nt(s.ctx);
+   dword last = GetTickTime();
+   while(b ? !b->done : (smb2_which_events(s.ctx)&EVENT_OUT)!=0){
+      int result = -1;
+      if(s.Connected()){
+         result = XplWaitSocket(smb2_get_fd(s.ctx), smb2_which_events(s.ctx), 1000);
+         if(result>0){
+            last = GetTickTime();
+            result = smb2_service(s.ctx, result);
+         }else if(!result && GetTickTime()-last>=TIMEOUT*1000)
+            result = -1;
+      }
+      if(result<0){
+         smb2_close_context(s.ctx);
+         return false;
+      }
+   }
+   return true;
+}
+
 class C_remote_file: public C_file::C_file_base{
    C_smart_ptr<C_share> share;
    smb2fh *handle;
@@ -401,23 +473,85 @@ class C_remote_file: public C_file::C_file_base{
    bool time_known;     //only for files that need more than one read
    uint64_t mtime, mtime_nsec;
    C_file::E_FILE_MODE mode;
-   dword length, pos, start, count;   //start and count of bytes in buffer, read ahead or not written yet
+   dword length, pos;
+   S_block *block;                  //data being read, or not sent yet
+   S_block *queue[MAX_QUEUED];      //requests in order of their offsets
+   int queued, ahead;               //ahead = how many requests to keep when reading
+   dword sent;                      //end of the last block that was written
    C_file::E_WRITE_STATUS status;
-   byte buffer[16384];
 
-   // A failure is final, since later data may depend on the lost part.
-   C_file::E_WRITE_STATUS Send(const byte *src, dword n, dword offset){
-      while(n && !status){
-         int written = share->Connected() ? smb2_pwrite(share->ctx, handle, src, Min(n, 65536UL), offset) : -EIO;
-         if(written<=0)
-            status = written==-ENOSPC ? C_file::WRITE_DISK_FULL : C_file::WRITE_FAIL;
-         else{
-            src += written;
-            n -= written;
-            offset += written;
-         }
+   S_block *TakeFirst(){
+      S_block *b = queue[0];
+      --queued;
+      for(int i=0; i<queued; ++i)
+         queue[i] = queue[i+1];
+      return b;
+   }
+   void SetError(int err){
+      if(!status)
+         status = err==-ENOSPC ? C_file::WRITE_DISK_FULL : C_file::WRITE_FAIL;
+   }
+   void WaitFirstWrite(){
+      Exchange(*share, queue[0]);
+      S_block *b = TakeFirst();
+      int n = b->done ? b->result : -EIO;
+      while(n>0 && dword(n)<b->size){
+         int more = share->Connected() ? smb2_pwrite(share->ctx, handle, b->Data()+n, b->size-n, b->offset+n) : -EIO;
+         n = more>0 ? n+more : more ? more : -EIO;
       }
-      return status;
+      if(n<=0)
+         SetError(n);
+      S_block::Release(b, true);
+   }
+   // A failure is final, since later data may depend on the lost part.
+   void SendBlock(){
+      if(!block)
+         return;
+      S_block *b = block;
+      block = NULL;
+      if(queued==MAX_QUEUED)
+         WaitFirstWrite();
+      int err = -EIO;
+      if(!status && share->Connected()){
+         C_no_timeout nt(share->ctx);
+         err = smb2_pwrite_async(share->ctx, handle, b->Data(), b->size, b->offset, S_block::Done, b);
+      }
+      if(err<0){
+         SetError(err);
+         User::Free(b);
+      }else{
+         queue[queued++] = b;
+         sent = b->End();
+         Exchange(*share, NULL);
+      }
+   }
+   void WaitWrites(){
+      while(queued)
+         WaitFirstWrite();
+   }
+   // Replies use the handle, so they must come before it is closed.
+   void DropReads(){
+      while(queued){
+         Exchange(*share, queue[0]);
+         S_block::Release(TakeFirst(), true);
+      }
+   }
+   void RequestReads(dword offset, dword size){
+      C_no_timeout nt(share->ctx);
+      if(queued)
+         offset = queue[queued-1]->End();
+      while(queued<ahead && offset<length){
+         dword n = Min(length-offset, size);
+         S_block *b = S_block::Create(offset, n, n);
+         if(!b)
+            break;
+         if(smb2_pread_async(share->ctx, handle, b->Data(), n, offset, S_block::Done, b)<0){
+            User::Free(b);
+            break;
+         }
+         queue[queued++] = b;
+         offset += n;
+      }
    }
    void CloseHandle(){
       if(handle && share->Connected())
@@ -426,6 +560,7 @@ class C_remote_file: public C_file::C_file_base{
    }
    // Continues on a new connection, unless the file has changed.
    bool Reopen(){
+      DropReads();
       CloseHandle();
       share = mounted;
       handle = smb2_open(share->ctx, Relative(path), O_RDONLY);
@@ -437,34 +572,58 @@ class C_remote_file: public C_file::C_file_base{
       CloseHandle();
       return false;
    }
-   int Fill(){
+   bool Fill(){
+      dword size = SMALL_BLOCK;
+      if(block && pos==block->End()){
+         ahead = Min(ahead+1, int(MAX_QUEUED));
+         size = BLOCK;
+      }else
+         ahead = 1;
+      User::Free(block);
+      block = NULL;
       for(C_call call; call.Next(); ){
          if((&*share==mounted && handle) || Reopen()){
             smb2_stat_64 st;
-            if(!time_known && length>sizeof(buffer) && !smb2_fstat(share->ctx, handle, &st)){
+            if(!time_known && length>SMALL_BLOCK && !smb2_fstat(share->ctx, handle, &st)){
                mtime = st.smb2_mtime;
                mtime_nsec = st.smb2_mtime_nsec;
                time_known = true;
             }
-            int got = smb2_pread(share->ctx, handle, buffer, Min(length-pos, dword(sizeof(buffer))), pos);
-            if(got>0)
-               return got;
+            if(queued && queue[0]->offset!=pos)
+               DropReads();
+            size = Min(size, dword(smb2_get_max_read_size(share->ctx)));
+            RequestReads(pos, size);
+            if(queued){
+               Exchange(*share, queue[0]);
+               S_block *b = TakeFirst();
+               if(b->done && b->result>0){
+                  b->size = Min(b->size, dword(b->result));
+                  block = b;
+                  if(ahead>1){
+                     RequestReads(b->End(), size);
+                     Exchange(*share, NULL);
+                  }
+                  return true;
+               }
+               S_block::Release(b, true);
+            }
+            DropReads();
          }
       }
-      return 0;
-   }
-   C_file::E_WRITE_STATUS SendBuffer(){
-      dword n = count;
-      count = 0;
-      return Send(buffer, n, start);
+      return false;
    }
 public:
    C_remote_file(smb2fh *fh, const wchar *p, C_file::E_FILE_MODE m, dword size):
-      share(mounted), handle(fh), path(p), time_known(false), mtime(0), mtime_nsec(0), mode(m), length(size), pos(0), start(0), count(0), status(C_file::WRITE_OK){}
+      share(mounted), handle(fh), path(p), time_known(false), mtime(0), mtime_nsec(0), mode(m), length(size), pos(0),
+      block(NULL), queued(0), ahead(1), sent(0), status(C_file::WRITE_OK){}
    ~C_remote_file(){
       C_call call;
-      if(mode==C_file::FILE_WRITE)
-         SendBuffer();
+      if(mode==C_file::FILE_WRITE){
+         SendBlock();
+         WaitWrites();
+      }else
+         DropReads();
+      User::Free(block);
       CloseHandle();
    }
    virtual C_file::E_FILE_MODE GetMode() const{ return mode; }
@@ -484,44 +643,49 @@ public:
       while(n){
          if(pos==length)
             return false;
-         if(pos<start || pos-start>=count){
-            int got = Fill();
-            if(!got)
-               return false;
-            start = pos;
-            count = got;
-         }
-         dword take = Min(count-(pos-start), n);
-         MemCpy(dst, buffer+(pos-start), take);
+         if((!block || pos<block->offset || pos>=block->End()) && !Fill())
+            return false;
+         dword take = Min(block->End()-pos, n);
+         MemCpy(dst, block->Data()+(pos-block->offset), take);
          pos += take;
          n -= take;
          dst = (byte*)dst+take;
       }
       return true;
    }
+   // Errors of the last blocks are known only after WriteFlush.
    virtual C_file::E_WRITE_STATUS Write(const void *src, dword n){
       if(mode!=C_file::FILE_WRITE || n>0x7fffffff-pos)
          return C_file::WRITE_FAIL;
       C_call call;
-      if(pos!=start+count || n>sizeof(buffer)-count)
-         SendBuffer();
-      if(n>=sizeof(buffer))
-         Send((const byte*)src, n, pos);
-      else{
-         if(!count)
-            start = pos;
-         MemCpy(buffer+count, src, n);
-         count += n;
+      if(pos!=(block ? block->End() : sent)){
+                              //the server may process requests in any order, don't let them overlap
+         SendBlock();
+         WaitWrites();
       }
-      if(!status){
-         pos += n;
-         length = Max(length, pos);
+      const dword capacity = Min(dword(BLOCK), dword(smb2_get_max_write_size(share->ctx)));
+      while(n && !status){
+         if(!block && (block=S_block::Create(pos, 0, capacity), !block)){
+            SetError(-ENOMEM);
+            break;
+         }
+         dword take = Min(capacity-block->size, n);
+         MemCpy(block->Data()+block->size, src, take);
+         block->size += take;
+         pos += take;
+         n -= take;
+         src = (const byte*)src+take;
+         if(block->size==capacity)
+            SendBlock();
       }
+      length = Max(length, pos);
       return status;
    }
    virtual C_file::E_WRITE_STATUS WriteFlush(){
       C_call call;
-      if(!SendBuffer() && (!share->Connected() || smb2_fsync(share->ctx, handle)))
+      SendBlock();
+      WaitWrites();
+      if(!status && (!share->Connected() || smb2_fsync(share->ctx, handle)))
          status = C_file::WRITE_FAIL;
       return status;
    }
