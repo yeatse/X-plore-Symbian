@@ -46,6 +46,9 @@ public:
       use_skins(false)
    {}
    virtual void InitAfterScreenResize();
+#ifdef S60
+   virtual void ScreenReinit(bool resized);
+#endif
 //----------------------------
 // Enable using of system skins.
 // type: 0 = off, 1+ = on

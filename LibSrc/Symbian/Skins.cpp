@@ -21,22 +21,188 @@ void C_application_skinned::EnableSkins(byte en){
 #include <AknsDrawUtils.h>
 #include <CoeCntrl.h>
 
+//----------------------------
+// Skin element rendered in one size, for 16-bit back buffer.
+class C_skin_piece: public C_unknown{
+   enum{ RGB_MASK = 0x07e0f81f };   //R5B5 in low word, G6 in high word, with space for multiplication by 5 bits
+public:
+   TAknsItemID id;
+   int sx, sy;
+   dword border;
+   dword last_use;
+   C_buffer<dword> pixels;    //color premultiplied by alpha (RGB_MASK), bits 5-10 = weight of background (0-32)
+
+   bool Render();
+   void Draw(C_application_base &app, int x, int y) const;
+};
+
+//----------------------------
+
+bool C_skin_piece::Render(){
+
+   CFbsBitmap bmp;
+   if(bmp.Create(TSize(sx, sy), (TDisplayMode)11))    //EColor16MU
+      return false;
+   CFbsBitmapDevice *dev = NULL;
+   TRAPD(err, dev = CFbsBitmapDevice::NewL(&bmp));
+   if(err)
+      return false;
+   CFbsBitGc *gc = NULL;
+   bool ok = (dev->CreateContext(gc)==KErrNone);
+   if(ok){
+      pixels.Assign(sx*sy);
+      const TRect rc(0, 0, sx, sy);
+      TRect rc_in = rc;
+      rc_in.Shrink(border, border);
+      const int pitch = bmp.ScanLineLength(sx, (TDisplayMode)11);
+                              //alpha is the difference between drawing over white and over black
+      for(int pass=0; pass<2 && ok; pass++){
+         bmp.LockHeap();
+         MemSet(bmp.DataAddress(), !pass ? 0xff : 0, pitch*sy);
+         bmp.UnlockHeap();
+         ok = AknsDrawUtils::DrawFrame(AknsUtils::SkinInstance(), *gc, rc, rc_in, id, KAknsIIDDefault, KAknsDrawParamDefault);
+         if(!ok)
+            break;
+         bmp.LockHeap();
+         const byte *src = (const byte*)bmp.DataAddress();
+         dword *dst = pixels.Begin();
+         for(int y=0; y<sy; y++, src += pitch){
+            for(int x=0; x<sx; x++, dst++){
+               const dword p = ((const dword*)src)[x] & 0xffffff;
+               if(!pass){
+                  *dst = p;
+                  continue;
+               }
+                              //use the smallest difference, so that blending can't overflow
+               int inv = 255;
+               for(int i=0; i<24; i+=8)
+                  inv = Min(inv, int((*dst>>i)&0xff) - int((p>>i)&0xff));
+               inv = Max(inv, 0);
+                              //rounded down, so that sum with the background fits into 5 and 6 bits
+               *dst = ((p>>8)&0xf800) | ((p>>3)&0x1f) | ((p&0xfc00)<<11) | (((inv + (inv>>7))>>3)<<5);
+            }
+         }
+         bmp.UnlockHeap();
+      }
+   }
+   delete gc;
+   delete dev;
+   return ok;
+}
+
+//----------------------------
+
+void C_skin_piece::Draw(C_application_base &app, int x, int y) const{
+
+   byte *bbuf = (byte*)app.GetBackBuffer();
+   S_rect rc;
+   rc.SetIntersection(app.GetClipRect(), S_rect(x, y, sx, sy));
+   if(!bbuf || rc.IsEmpty())
+      return;
+   const dword pitch = app.GetScreenPitch();
+   bbuf += rc.y*pitch;
+   const dword *src = pixels.Begin() + (rc.y-y)*sx + rc.x-x;
+   for(int h=rc.sy; h--; bbuf += pitch, src += sx){
+      word *dst = (word*)bbuf + rc.x;
+      for(int i=0; i<rc.sx; i++){
+         const dword s = src[i], inv = (s>>5)&0x3f;
+         dword c = s&RGB_MASK;
+         if(inv){
+            if(s==(32<<5))
+               continue;      //transparent
+            const dword d = dst[i];
+            c += (((d | (d<<16)) & RGB_MASK) * inv >> 5) & RGB_MASK;
+         }
+         dst[i] = word(c | (c>>16));
+      }
+   }
+}
+
+//----------------------------
+
 class C_skin_cache: public C_unknown{
+   enum{
+      MAX_PIECES = 24,
+      MAX_PIECE_PIXELS = 0x8000,
+      MAX_PIXELS = 0x20000,
+   };
+   C_vector<C_smart_ptr<C_skin_piece> > pieces;
+   dword num_pixels, use_count;
 public:
    CAknsBasicBackgroundControlContext *bgnd;
    C_skin_cache():
+      num_pixels(0),
+      use_count(0),
       bgnd(NULL)
    {}
    ~C_skin_cache(){
       delete bgnd;
    }
+   const C_skin_piece *GetPiece(int sx, int sy, const TAknsItemID &id, dword border);
 };
+
+//----------------------------
+// Returns NULL if the element can't be cached.
+const C_skin_piece *C_skin_cache::GetPiece(int sx, int sy, const TAknsItemID &id, dword border){
+
+   if(sx<=0 || sy<=0 || sx*sy>MAX_PIECE_PIXELS)
+      return NULL;
+   ++use_count;
+   for(int i=pieces.size(); i--; ){
+      C_skin_piece &p = *pieces[i];
+      if(p.sx==sx && p.sy==sy && p.border==border && p.id==id){
+         p.last_use = use_count;
+         return &p;
+      }
+   }
+   C_smart_ptr<C_skin_piece> p = new(true) C_skin_piece;
+   p->Release();
+   p->id = id;
+   p->sx = sx;
+   p->sy = sy;
+   p->border = border;
+   p->last_use = use_count;
+   if(!p->Render())
+      return NULL;
+   num_pixels += sx*sy;
+   while(pieces.size() && (pieces.size()>=MAX_PIECES || num_pixels>MAX_PIXELS)){
+      int oldest = 0;
+      for(int i=pieces.size(); --i>0; ){
+         if(pieces[i]->last_use < pieces[oldest]->last_use)
+            oldest = i;
+      }
+      num_pixels -= pieces[oldest]->sx*pieces[oldest]->sy;
+      pieces.erase(pieces.begin()+oldest);
+   }
+   pieces.push_back(p);
+   return pieces.back();
+}
+
+//----------------------------
+
+static C_skin_cache &GetSkinCache(C_smart_ptr<C_unknown> &skin_imp){
+
+   if(!skin_imp){
+      C_skin_cache *sc = new(true) C_skin_cache;
+      skin_imp = sc;
+      sc->Release();
+   }
+   return *(C_skin_cache*)(C_unknown*)skin_imp;
+}
 
 //----------------------------
 
 void C_application_skinned::InitAfterScreenResize(){
    skin_imp = NULL;
    super::InitAfterScreenResize();
+}
+
+//----------------------------
+
+void C_application_skinned::ScreenReinit(bool resized){
+                              //called also when the theme changes
+   skin_imp = NULL;
+   super::ScreenReinit(resized);
 }
 
 //----------------------------
@@ -62,16 +228,12 @@ void C_application_skinned::ClearToBackground(const S_rect &rc){
    if(use_skins){
       TRect rect(rc.x, rc.y, rc.sx, rc.sy);
       rect.iBr += rect.iTl;
-      C_skin_cache *sc;
-      if(!skin_imp){
-         sc = new(true) C_skin_cache;
-         skin_imp = sc;
-         sc->Release();
+      C_skin_cache &sc = GetSkinCache(skin_imp);
+      if(!sc.bgnd){
          TPoint scrn_pt = igraph->GetCoeControl()->Position();
-         sc->bgnd = CAknsBasicBackgroundControlContext::NewL(KAknsIIDQsnBgScreen, TRect(-scrn_pt.iX, -scrn_pt.iY, ScrnSX(), ScrnSY()), false);
-      }else
-         sc = (C_skin_cache*)(C_unknown*)skin_imp;
-      AknsDrawUtils::DrawBackground(AknsUtils::SkinInstance(), sc->bgnd,
+         sc.bgnd = CAknsBasicBackgroundControlContext::NewL(KAknsIIDQsnBgScreen, TRect(-scrn_pt.iX, -scrn_pt.iY, ScrnSX(), ScrnSY()), false);
+      }
+      AknsDrawUtils::DrawBackground(AknsUtils::SkinInstance(), sc.bgnd,
          NULL,
          igraph->GetBitmapGc(),
          rect.iTl,
@@ -94,6 +256,20 @@ static bool SymbianS60DrawSkin(CFbsBitGc &gc, const S_rect &rc, const TAknsItemI
 }
 
 //----------------------------
+// Draw element over current contents of back buffer, and keep it for next drawing in the same size.
+static void DrawCachedSkin(C_application_base &app, C_smart_ptr<C_unknown> &skin_imp, const S_rect &rc, const TAknsItemID &id, dword border = 0){
+
+   if(app.GetPixelFormat().bits_per_pixel==16){
+      const C_skin_piece *p = GetSkinCache(skin_imp).GetPiece(rc.sx, rc.sy, id, border);
+      if(p){
+         p->Draw(app, rc.x, rc.y);
+         return;
+      }
+   }
+   SymbianS60DrawSkin(app.GetIGraph()->GetBitmapGc(), rc, id, border, false);
+}
+
+//----------------------------
 
 void C_application_skinned::DrawScrollbar(const C_scrollbar &sb, dword bgnd){
 
@@ -111,7 +287,6 @@ void C_application_skinned::DrawScrollbar(const C_scrollbar &sb, dword bgnd){
             FillRect(rc, bgnd);
          }
       }
-      CFbsBitGc &gc = igraph->GetBitmapGc();
 
       /*
       static const TAknsItemID KAknsIIDQsnCpScrollBgBottomPressed = { EAknsMajorGeneric, 0x20f5 },
@@ -138,9 +313,9 @@ void C_application_skinned::DrawScrollbar(const C_scrollbar &sb, dword bgnd){
             S_rect rc_top(rc.x, rc.y, rc.sx, Min(rc.sx, rc.sy/2));
             S_rect rc_bot(rc.x, rc.Bottom()-rc_top.sy, rc.sx, rc_top.sy);
             S_rect rc_mid(rc.x, rc_top.Bottom(), rc.sx, rc_bot.y-rc_top.Bottom());
-            SymbianS60DrawSkin(gc, rc_top, KAknsIIDQsnCpScrollBgTop, 0, false);
-            SymbianS60DrawSkin(gc, rc_bot, KAknsIIDQsnCpScrollBgBottom, 0, false);
-            SymbianS60DrawSkin(gc, rc_mid, KAknsIIDQsnCpScrollBgMiddle, 0, false);
+            DrawCachedSkin(*this, skin_imp, rc_top, KAknsIIDQsnCpScrollBgTop);
+            DrawCachedSkin(*this, skin_imp, rc_bot, KAknsIIDQsnCpScrollBgBottom);
+            DrawCachedSkin(*this, skin_imp, rc_mid, KAknsIIDQsnCpScrollBgMiddle);
             rc.Compact(1);
          }
          {
@@ -153,9 +328,9 @@ void C_application_skinned::DrawScrollbar(const C_scrollbar &sb, dword bgnd){
             S_rect rc_top(rc.x, rc.y, rc.sx, Min(rc.sx, rc.sy));
             S_rect rc_bot(rc.x, rc.Bottom()-rc_top.sy, rc.sx, rc_top.sy);
             S_rect rc_mid(rc.x, rc_top.Bottom(), rc.sx, rc_bot.y-rc_top.Bottom());
-            SymbianS60DrawSkin(gc, rc_top, KAknsIIDQsnCpScrollHandleTop, 0, false);
-            SymbianS60DrawSkin(gc, rc_bot, KAknsIIDQsnCpScrollHandleBottom, 0, false);
-            SymbianS60DrawSkin(gc, rc_mid, KAknsIIDQsnCpScrollHandleMiddle, 0, false);
+            DrawCachedSkin(*this, skin_imp, rc_top, KAknsIIDQsnCpScrollHandleTop);
+            DrawCachedSkin(*this, skin_imp, rc_bot, KAknsIIDQsnCpScrollHandleBottom);
+            DrawCachedSkin(*this, skin_imp, rc_mid, KAknsIIDQsnCpScrollHandleMiddle);
          }
       }else{
          /*
@@ -270,7 +445,7 @@ void C_application_skinned::DrawEditedTextFrame(const S_rect &rc){
       S_rect rc1 = rc;
       rc1.Expand(1);
       AddDirtyRect(rc1);
-      SymbianS60DrawSkin(igraph->GetBitmapGc(), rc1, KAknsIIDQsnFrInput, 2, false);
+      DrawCachedSkin(*this, skin_imp, rc1, KAknsIIDQsnFrInput, 2);
    }else
       super::DrawEditedTextFrame(rc);
 }
@@ -282,7 +457,7 @@ void C_application_skinned::DrawSelection(const S_rect &rc, bool clear_to_bgnd){
    if(use_skins){
       if(clear_to_bgnd)
          ClearToBackground(rc);
-      SymbianS60DrawSkin(igraph->GetBitmapGc(), rc, KAknsIIDQsnFrList, 4, false);
+      DrawCachedSkin(*this, skin_imp, rc, KAknsIIDQsnFrList, 4);
       AddDirtyRect(rc);
    }else
       super::DrawSelection(rc, clear_to_bgnd);
@@ -299,10 +474,9 @@ void C_application_skinned::DrawSeparator(int l, int sx, int y){
       if(y>=clip_rc.y && y<clip_rc.Bottom()){
          S_rect rc(l, y, sx, 1);
          AddDirtyRect(rc);
-         SymbianS60DrawSkin(igraph->GetBitmapGc(), rc,
+         DrawCachedSkin(*this, skin_imp, rc,
             //KAknsIIDQgnGrafLineSecondaryHorizontal,
-            KAknsIIDQgnGrafLinePrimaryHorizontal,
-            0, false);
+            KAknsIIDQgnGrafLinePrimaryHorizontal);
                               //it seems to reset gc's clip rect, need to call this
          SetClipRect(clip_rc);
       }
@@ -382,8 +556,8 @@ void C_application_skinned::DrawButton(const C_button &but, bool enabled){
          KAknsIIDQsnFrFunctionButtonInactive = { EAknsMajorSkin, 0x264e },
          KAknsIIDQsnFrFunctionButtonPressed = { EAknsMajorSkin, 0x2662 };
 
-      SymbianS60DrawSkin(igraph->GetBitmapGc(), rc1,
-         !enabled ? KAknsIIDQsnFrFunctionButtonInactive : but.down ? KAknsIIDQsnFrFunctionButtonPressed : KAknsIIDQsnFrFunctionButtonNormal, rc1.sy/4, false);
+      DrawCachedSkin(*this, skin_imp, rc1,
+         !enabled ? KAknsIIDQsnFrFunctionButtonInactive : but.down ? KAknsIIDQsnFrFunctionButtonPressed : KAknsIIDQsnFrFunctionButtonNormal, rc1.sy/4);
    }else
       super::DrawButton(but, enabled);
 }
@@ -402,8 +576,8 @@ bool C_application_skinned::DrawSoftButtonRectangle(const C_button &but){
       static const TAknsItemID KAknsIIDQgnFrSctrlSkButton = { EAknsMajorSkin, 0x2400 },
          KAknsIIDQgnFrSctrlSkButtonPressed = { EAknsMajorSkin, 0x2676 };
 
-      SymbianS60DrawSkin(igraph->GetBitmapGc(), rc1,
-         but.down ? KAknsIIDQgnFrSctrlSkButtonPressed : KAknsIIDQgnFrSctrlSkButton, rc1.sy/4, false);
+      DrawCachedSkin(*this, skin_imp, rc1,
+         but.down ? KAknsIIDQgnFrSctrlSkButtonPressed : KAknsIIDQgnFrSctrlSkButton, rc1.sy/4);
 
       return true;
    }else
