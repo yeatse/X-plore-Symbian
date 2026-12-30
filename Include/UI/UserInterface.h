@@ -1192,6 +1192,20 @@ public:
 // For items represented as strings (not text id), value 0x10000 + index of item is returned.
    int MenuProcessInput(C_mode &mod, S_user_input &ui, bool &redraw);
 
+//----------------------------
+// Contents of the mode without menu and wash-out, saved while menu is displayed.
+   C_buffer<byte> saved_contents;
+   const C_mode *saved_contents_mode;  //NULL = not valid
+   enum E_CONTENTS{
+      CONTENTS_DRAW,
+      CONTENTS_ON_SCREEN,
+      CONTENTS_SAVED,
+   } next_contents;           //what next RedrawScreen uses
+   void DrawMenuWashOut();
+#ifdef USE_MOUSE
+   bool IsBottomButtonHintShown() const;
+#endif
+
    C_smart_ptr<C_menu> CreateTouchMenu(C_menu *parent = NULL, dword menu_id = 0);
 
 #ifdef USE_MOUSE

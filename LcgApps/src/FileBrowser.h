@@ -262,6 +262,8 @@ public:
       virtual void ProcessMenu(int itm, dword menu_id){ static_cast<C_client_file_mgr&>(app).ProcessMenu(*this, itm, menu_id); }
       virtual void Tick(dword time, bool &redraw);
       virtual void Draw() const;
+      virtual void DrawSoftKeys() const;
+      virtual bool CanReuseContents() const;
       virtual void DrawContents() const;
       virtual dword GetPageSize(bool up);
       virtual void SelectionChanged(int prev_selection);

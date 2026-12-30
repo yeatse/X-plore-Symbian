@@ -722,6 +722,14 @@ public:
 // Draw parent mode, or clear screen if there's no parent.
    void DrawParentMode(bool wash_out = false) const;
 
+//----------------------------
+// Check if drawn contents may be reused when menu is opened or closed. The mode must then implement DrawSoftKeys.
+   virtual bool CanReuseContents() const{ return false; }
+
+//----------------------------
+// Draw only the part which depends on menu and on state of soft keys.
+   virtual void DrawSoftKeys() const{}
+
 
 
 

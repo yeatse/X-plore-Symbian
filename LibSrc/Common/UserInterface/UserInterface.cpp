@@ -1074,6 +1074,8 @@ C_application_ui::C_application_ui():
    temp_path(NULL),
    texts_buf(NULL),
    ui_touch_mode(HasMouse()),
+   saved_contents_mode(NULL),
+   next_contents(CONTENTS_DRAW),
    num_text_lines(0)
 {
 }
@@ -1138,6 +1140,7 @@ void C_application_ui::InitAfterScreenResize(){
 
    //LOG_RUN("C_application_ui::InitAfterScreenResize");
    ui_touch_mode = HasMouse();
+   saved_contents_mode = NULL;
    text_edit_state_icons = NULL;
    C_application_base::InitAfterScreenResize();
    InitSoftButtonsRectangles();
@@ -3769,7 +3772,7 @@ void C_application_ui::RedrawDrawMenuComplete(const C_menu *_menu){
    const C_menu_imp *menu = (C_menu_imp*)_menu;
    //if(!menu->touch_mode)
    if(!menu->IsAnimating())
-      DrawWashOut();
+      DrawMenuWashOut();
 
    if(menu->parent_menu)
       DrawParentMenu(menu->parent_menu);
@@ -4183,6 +4186,7 @@ void C_application_ui::DrawMenuContents(const C_menu *_menu, bool clear_bgnd, bo
 void C_application_ui::FocusChange(bool foreground){
 
    C_application_base::FocusChange(foreground);
+   saved_contents_mode = NULL;
 
                               //remove mode's menu
    if(mode && mode->menu){
@@ -5245,7 +5249,45 @@ C_mode *C_application_ui::FindMode(dword id){
 
 //----------------------------
 
+void C_application_ui::DrawMenuWashOut(){
+
+   if(!mode || !mode->CanReuseContents()){
+      DrawWashOut();
+      return;
+   }
+   const int sx = ScrnSX(), sy = ScrnSY(), pitch = GetScreenPitch();
+   saved_contents.Assign(pitch*sy);
+                              //work in strips which fit into CPU cache
+   const int STRIP = 16;
+   const S_rect crc = GetClipRect();
+   for(int y=0; y<sy; y+=STRIP){
+      const int h = Min(STRIP, sy-y);
+      MemCpy(saved_contents.Begin()+y*pitch, (const byte*)GetBackBuffer()+y*pitch, h*pitch);
+      SetClipRect(S_rect(0, y, sx, h));
+      DrawWashOut();
+   }
+   SetClipRect(crc);
+   saved_contents_mode = mode;
+}
+
+//----------------------------
+
 void C_application_ui::RedrawScreen(){
+
+   E_CONTENTS contents = next_contents;
+   next_contents = CONTENTS_DRAW;
+   if(contents!=CONTENTS_DRAW && (!mode || !mode->CanReuseContents()))
+      contents = CONTENTS_DRAW;
+   if(contents==CONTENTS_SAVED){
+      if(saved_contents_mode==(const C_mode*)mode){
+         MemCpy(GetBackBuffer(), saved_contents.Begin(), GetScreenPitch()*ScrnSY());
+         SetScreenDirty();
+      }else
+         contents = CONTENTS_DRAW;
+   }
+   saved_contents_mode = NULL;
+   if(!mode || !mode->GetMenu())
+      saved_contents.Clear();
 
    if(!mode){
                               //no mode set, just clear screen
@@ -5253,7 +5295,10 @@ void C_application_ui::RedrawScreen(){
    }else{
                               //draw active mode
       C_mode &mod = *mode;
-      mod.Draw();
+      if(contents==CONTENTS_DRAW)
+         mod.Draw();
+      else
+         mod.DrawSoftKeys();
                               //don't redraw possible network action again
       if(mod.socket_redraw_timer)
          mod.socket_redraw_timer->Pause();
@@ -5269,6 +5314,8 @@ void C_application_ui::RedrawScreen(){
 //#include <bezier.h>
 
 void C_application_ui::TimerTick(C_timer *t, void *context, dword time){
+
+   saved_contents_mode = NULL;
 
    switch(dword(context)&3){
    case 0:                    //C_mode::Tick, context is C_mode*
@@ -5387,13 +5434,21 @@ void C_application_ui::ProcessInput(S_user_input &ui){
          if(!mod.GetMenu() && mod.GetFocus() && mod.IsActive()){
             mod.GetFocus()->SetFocus(true);
          }
+         const int sel = menu->selected_item;
+         const bool open_submenu = (itm>=0 && sel>=0 && sel<menu->num_items && (menu->items[sel].flags&C_menu::HAS_SUBMENU));
          if(itm!=-1 || mod.GetMenu()!=menu){
+            if(open_submenu)
+               next_contents = CONTENTS_SAVED;
             mod.ProcessMenu(itm, mid);
+            next_contents = CONTENTS_DRAW;
                               //don't redraw if mode was changed
             if(&mod!=(C_mode*)mode)
                redraw = false;
          }
          menu->Release();
+                              //no command was run, so contents didn't change
+         if(itm<0 && redraw)
+            next_contents = CONTENTS_SAVED;
       }else{
          if(ui.key)
             ui_touch_mode = false;
@@ -5405,6 +5460,7 @@ void C_application_ui::ProcessInput(S_user_input &ui){
       mod.Release();
       if(redraw && mode)
          RedrawScreen();
+      next_contents = CONTENTS_DRAW;
       UpdateScreen();
    }
 }
@@ -5512,6 +5568,18 @@ void C_application_ui::DrawBottomButtons(const C_mode &mod, const char but_defs[
 
 //----------------------------
 
+bool C_application_ui::IsBottomButtonHintShown() const{
+
+   for(int i=0; i<MAX_BUTTONS; i++){
+      const C_button &but = softkey_bar_buttons[i];
+      if(but.down && but.hint_on)
+         return true;
+   }
+   return false;
+}
+
+//----------------------------
+
 int C_application_ui::TickBottomButtons(const S_user_input &ui, bool &redraw, dword enabled_buttons){
 
                               //check hint delays
@@ -5588,6 +5656,7 @@ void C_application_ui::SocketEvent(E_SOCKET_EVENT ev, C_socket *socket, void *co
    if(context){
       C_mode &mod = *(C_mode*)context;
       bool redraw = false;
+      saved_contents_mode = NULL;
       mod.AddRef();
       mod.SocketEvent(ev, socket, redraw);
       if(mod.IsActive()){

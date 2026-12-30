@@ -291,6 +291,30 @@ void C_application_base::FillRect(const S_rect &rc, dword color, bool optimized)
    }
    if(!optimized){
       S_rgb_x c(color);
+      if(pixel_format.bits_per_pixel==16 && sx*sy>=1024){
+                              //each component is blended independently, so compute all possible results
+         word t_r[32], t_g[64], t_b[32];
+         for(int i=0; i<64; i++){
+            S_rgb_x d;
+            d.From16bit(word(i<<5));
+            d.BlendWith(c, alpha);
+            t_g[i] = d.To16bit()&0x07e0;
+            if(i<32){
+               d.From16bit(word((i<<11) | i));
+               d.BlendWith(c, alpha);
+               const word p = d.To16bit();
+               t_r[i] = p&0xf800;
+               t_b[i] = p&0x001f;
+            }
+         }
+         for(; sy--; dst += dst_pitch){
+            word *p = (word*)dst;
+            for(int i=sx; i--; ++p){
+               const dword d = *p;
+               *p = word(t_r[d>>11] | t_g[(d>>5)&63] | t_b[d&31]);
+            }
+         }
+      }else
       if(pixel_format.bytes_per_pixel==2){
          for(; sy--; dst += dst_pitch){
             for(int i=0; i<sx; i++){

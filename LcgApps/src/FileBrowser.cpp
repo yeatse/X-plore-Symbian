@@ -4036,8 +4036,18 @@ void C_client_file_mgr::C_mode_file_browser::ProcessInput(S_user_input &ui, bool
    }
 
 #ifdef USE_MOUSE
-   if(app.HasMouse())
-   if(!app.ProcessMouseInSoftButtons(ui, redraw, false)){
+   bool in_soft_buttons = true;
+   if(app.HasMouse()){
+      bool redraw_keys = false;
+      in_soft_buttons = app.ProcessMouseInSoftButtons(ui, redraw_keys, false);
+      if(redraw_keys){
+         if(!redraw && CanReuseContents())
+            DrawSoftKeys();
+         else
+            redraw = true;
+      }
+   }
+   if(!in_soft_buttons){
       if(te_rename){
          if(app.ProcessMouseInTextEditor(*te_rename, ui))
             redraw = true;
@@ -4481,6 +4491,9 @@ void C_client_file_mgr::C_mode_file_browser::ProcessInput(S_user_input &ui, bool
             if(add_sep)
                menu->AddSeparator();
             menu->AddItem(!IsStandalone() ? TXT_BACK : TXT_EXIT);
+            if(!redraw)
+               app.next_contents = app.CONTENTS_ON_SCREEN;
+            redraw = false;
             app.PrepareMenu(menu);
          }
          return;
@@ -5160,9 +5173,33 @@ void C_client_file_mgr::C_mode_file_browser::DrawContents() const{
 
 //----------------------------
 
+bool C_client_file_mgr::C_mode_file_browser::CanReuseContents() const{
+
+   if(te_rename)
+      return false;
+#ifdef AUDIO_PREVIEW
+   if(audio_preview.active)
+      return false;
+#endif
+#ifdef USE_MOUSE
+                              //hint is drawn over the contents
+   if(app.IsBottomButtonHintShown())
+      return false;
+#endif
+   return true;
+}
+
+//----------------------------
+
 void C_client_file_mgr::C_mode_file_browser::Draw() const{
 
    DrawContents();
+   DrawSoftKeys();
+}
+
+//----------------------------
+
+void C_client_file_mgr::C_mode_file_browser::DrawSoftKeys() const{
 
    app.ClearSoftButtonsArea(rc.Bottom() + 2);
    {
