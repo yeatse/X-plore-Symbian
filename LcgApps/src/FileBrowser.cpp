@@ -990,6 +990,8 @@ void C_client_file_mgr::C_mode_long_operation::WindowMoved(){
 
 void C_client_file_mgr::C_mode_long_operation::ProcessInput(S_user_input &ui, bool &redraw){
 
+                              //touched soft buttons are changed to keys here
+   super::ProcessInput(ui, redraw);
    switch(ui.key){
    case K_RIGHT_SOFT:
    case K_BACK:
@@ -1009,7 +1011,6 @@ void C_client_file_mgr::C_mode_long_operation::ProcessInput(S_user_input &ui, bo
       }
       return;
    }
-   super::ProcessInput(ui, redraw);
 }
 
 //----------------------------
