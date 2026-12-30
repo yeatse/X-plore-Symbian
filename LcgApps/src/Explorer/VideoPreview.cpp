@@ -393,18 +393,21 @@ public:
 
 //----------------------------
 
-   virtual void SetPlayPos(dword pos){
+   virtual void SetPlayPos(dword pos, bool resume){
       if(inited){
          Pause();
-         TTimeIntervalMicroSeconds p(TUint(pos*1000));
+         TInt64 us = TInt64(TUint(pos));
+         us *= TInt64(1000);
+         TTimeIntervalMicroSeconds p(us);
 #ifdef __SYMBIAN_3RD__
-         plr->SetPositionL(p);
+         TRAP_IGNORE(plr->SetPositionL(p));
 #else
 #ifndef _DEBUG
          mcv_SetPositionL(plr, p);
 #endif
 #endif
-         Resume();
+         if(resume)
+            Resume();
       }
    }
 
@@ -476,7 +479,7 @@ public:
    virtual bool IsDone() const{ return false; }
    virtual dword GetPlayTime() const{ return 5000; }
    virtual dword GetPlayPos() const{ return rnd.Get(5000); }
-   virtual void SetPlayPos(dword){}
+   virtual void SetPlayPos(dword, bool){}
    virtual void SetVolume(dword vol){}
    virtual void Pause(){}
    virtual void Resume(){}
@@ -500,7 +503,7 @@ public:
    virtual bool IsDone() const{ return false; }
    virtual dword GetPlayTime() const{ return 0; }
    virtual dword GetPlayPos() const{ return 0; }
-   virtual void SetPlayPos(dword){}
+   virtual void SetPlayPos(dword, bool){}
    virtual void SetVolume(dword vol){}
    virtual void Pause(){}
    virtual void Resume(){}
@@ -582,25 +585,60 @@ void C_client_video_preview::C_mode_this::InitLayout(){
 
 //----------------------------
 
+S_rect C_client_video_preview::C_mode_this::GetSeekRect() const{
+
+   return S_rect(rc.x+app.fdb.cell_size_x/2, rc.y+app.fdb.line_spacing*3, rc.sx-app.fdb.cell_size_x, 1);
+}
+
+//----------------------------
+
+bool C_client_video_preview::C_mode_this::ProcessSeek(const S_user_input &ui){
+
+   if(!plr->HasPositioning())
+      return false;
+   const int play_time = plr->GetPlayTime();
+   if(!play_time)
+      return false;
+   const S_rect rc_bar = GetSeekRect();
+   if(ui.mouse_buttons&MOUSE_BUTTON_1_DOWN){
+                              //accept touch anywhere between the time text and the picture
+      const int top = rc_bar.y-app.fdb.line_spacing/2;
+      seek_pos = ui.CheckMouseInRect(S_rect(rc.x, top, rc.sx, rc_clip.y-top)) ? 0 : -1;
+   }
+   if(seek_pos<0)
+      return false;
+   if(ui.mouse_buttons&(MOUSE_BUTTON_1_DOWN|MOUSE_BUTTON_1_DRAG|MOUSE_BUTTON_1_UP)){
+                              //center of the arrow follows the finger
+      const int asz = app.fdb.cell_size_x, sx = rc_bar.sx-asz;
+      const int x = Max(0, Min(sx, ui.mouse.x-rc_bar.x-asz/2));
+      seek_pos = int(longlong(x)*play_time/sx);
+   }
+   if(ui.mouse_buttons&MOUSE_BUTTON_1_UP){
+      const dword pos = seek_pos;
+      seek_pos = -1;
+      if(plr->IsDone()){
+                              //play again from selected position
+         finished = false;
+         paused = false;
+         EnableBacklight(true);
+         if(!timer)
+            app.CreateTimer(*this, 50);
+      }
+      plr->SetPlayPos(pos, !paused);
+   }
+   DrawPositionTime();
+   DrawTimePos();
+   return true;
+}
+
+//----------------------------
+
 void C_client_video_preview::C_mode_this::ProcessInput(S_user_input &ui, bool &redraw){
 
 #ifdef USE_MOUSE
    if(!app.ProcessMouseInSoftButtons(ui, redraw)){
-      if(ui.mouse_buttons&MOUSE_BUTTON_1_DOWN)
-      if(!plr->IsDone() && plr->HasPositioning()){
-         if(ui.CheckMouseInRect(rc)){
-            ui.key = K_ENTER;
-         }else if(!paused){
-            dword t = plr->GetPlayTime();
-            if(t){
-               S_rect rc(this->rc.x+app.fdb.cell_size_x/2, this->rc.y+app.fdb.line_spacing*3, this->rc.sx-app.fdb.cell_size_x, app.fdb.line_spacing+1);
-               if(ui.CheckMouseInRect(rc)){
-                  dword pos = (ui.mouse.x-rc.x) * t / rc.sx;
-                  plr->SetPlayPos(pos);
-               }
-            }
-         }
-      }
+      if(!ProcessSeek(ui) && (ui.mouse_buttons&MOUSE_BUTTON_1_DOWN) && plr->HasPositioning() && ui.CheckMouseInRect(rc))
+         ui.key = K_ENTER;
    }
 #endif
 
@@ -692,7 +730,7 @@ void C_client_video_preview::C_mode_this::Tick(dword time, bool &redraw){
    }
    if(!plr->IsDone()){
       if(!paused){
-         dword ds = plr->GetPlayPos()/1000;
+         dword ds = GetShownPos()/1000;
          if(last_drawn_second!=ds)
             DrawPositionTime();
          DrawTimePos();
@@ -714,7 +752,7 @@ void C_client_video_preview::C_mode_this::DrawPositionTime() const{
    const dword play_time = plr->GetPlayTime();
    if(!play_time)
       return;
-   const dword curr_time = plr->GetPlayPos();
+   const dword curr_time = GetShownPos();
    const int x = rc.x+app.fdb.cell_size_x/2;
    const int y = rc.y+app.fdb.line_spacing*3/2;
    const dword col_text = app.GetColor(COL_TEXT);
@@ -724,7 +762,7 @@ void C_client_video_preview::C_mode_this::DrawPositionTime() const{
 
    Cstr_w s, s_p, s_t;
    S_date_time dtp, dtt;
-   dword t = plr->IsDone() ? play_time : curr_time;
+   dword t = curr_time;
    last_drawn_second = t/1000;
    dtp.SetFromSeconds(last_drawn_second);
    dtt.SetFromSeconds(play_time/1000);
@@ -743,10 +781,9 @@ void C_client_video_preview::C_mode_this::DrawTimePos() const{
    const dword play_time = plr->GetPlayTime();
    if(!play_time)
       return;
-   const dword curr_time = plr->GetPlayPos();
-   const int x = rc.x+app.fdb.cell_size_x/2;
-   const int y = rc.y+app.fdb.line_spacing*3;
-   const int line_sx = rc.sx-app.fdb.cell_size_x;
+   const dword curr_time = GetShownPos();
+   const S_rect rc_bar = GetSeekRect();
+   const int x = rc_bar.x, y = rc_bar.y, line_sx = rc_bar.sx;
    const dword col_text = app.GetColor(COL_TEXT);
    const int asz = app.fdb.cell_size_x;
 
@@ -754,7 +791,7 @@ void C_client_video_preview::C_mode_this::DrawTimePos() const{
    app.ClearWorkArea(rc1);
 
    app.DrawThickSeparator(x, line_sx, y);
-   int ax = x + curr_time*(line_sx-asz)/play_time;
+   int ax = x + int(longlong(curr_time)*(line_sx-asz)/play_time);
    app.DrawArrowHorizontal(ax, y-asz/2, asz, !paused ? col_text : MulAlpha(col_text, 0x8000), true);
 
    app.AddDirtyRect(rc1);

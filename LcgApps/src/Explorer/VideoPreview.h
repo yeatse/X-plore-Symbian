@@ -9,7 +9,7 @@ public:
    virtual bool IsDone() const = 0;
    virtual dword GetPlayTime() const = 0;
    virtual dword GetPlayPos() const = 0;
-   virtual void SetPlayPos(dword) = 0;
+   virtual void SetPlayPos(dword pos, bool resume = true) = 0;
    virtual void SetVolume(dword vol) = 0;
    virtual void Pause() = 0;
    virtual void Resume() = 0;
@@ -43,6 +43,7 @@ private:
       byte &volume;
       S_rect rc_clip;
       mutable dword last_drawn_second;
+      int seek_pos;           //position under finger while dragging in the seek bar, -1 = not dragging
       void EnableBacklight(bool on);
       void DrawBottomBar() const;
 
@@ -52,7 +53,8 @@ private:
          paused(false),
          finished(false),
          volume(vol),
-         last_drawn_second(0)
+         last_drawn_second(0),
+         seek_pos(-1)
       {
          EnableBacklight(true);
       }
@@ -61,6 +63,10 @@ private:
       virtual void ProcessInput(S_user_input &ui, bool &redraw);
       virtual void Tick(dword time, bool &redraw);
       virtual void Draw() const;
+
+      S_rect GetSeekRect() const;
+      bool ProcessSeek(const S_user_input &ui);
+      dword GetShownPos() const{ return seek_pos>=0 ? seek_pos : plr->GetPlayPos(); }
 
       void DrawTimePos() const;
       void DrawPositionTime() const;
