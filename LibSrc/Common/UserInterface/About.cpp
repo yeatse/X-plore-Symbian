@@ -79,8 +79,13 @@ C_mode_about::C_mode_about(C_application_ui &_app, dword txt_id_about, const wch
          s.Format(L"Build date: %") <<build_date;
          ctrl->SetAlpha(0x80);
          break;
+#ifdef XPLORE_SMB7Z
+      case 2: s = L"Based on X-plore (c) Lonely Cat Games"; break;
+      case 3: s = L"github.com/yeatse/xp-files";
+#else
       case 2: s = L"(c) Lonely Cat Games"; break;
       case 3: s = L"www.lonelycatgames.com";
+#endif
          //color = 0xff8080ff;
          fflg |= FF_UNDERLINE;
          break;
@@ -442,7 +447,11 @@ void C_mode_about::ProcessInput(S_user_input &ui, bool &redraw){
 
       if(ui.CheckMouseInRect(lines[3]->GetRect())){
                               //open web link
+#ifdef XPLORE_SMB7Z
+         system::OpenWebBrowser(app, "https://github.com/yeatse/xp-files");
+#else
          system::OpenWebBrowser(app, "http://www.lonelycatgames.com");
+#endif
       }
    }
 #endif

@@ -1,6 +1,6 @@
-#{"X-plore"},(0xa000b86e),1,66,1
-%{"Lonely Cat Games"}
-:"Lonely Cat Games"
+#{"XP Files"},(0xa000b86e),1,67,0
+%{"yeatse"}
+:"yeatse"
 ; Symbian^3, Anna and Belle
 [0x20022E6D], 0, 0, 0, {"Series60ProductID"}
 
@@ -13,4 +13,5 @@
 
 "Data.dta"            - "!:\private\a000b86e\Explorer\Data.dta"
 
-"..\..\LcgApps\res\Explorer\License.txt"                - "!:\private\a000b86e\Explorer\License.txt"
+"..\..\S60v3\License.txt"                - "!:\private\a000b86e\Explorer\License.txt"
+"..\..\LICENSE"                - "!:\private\a000b86e\Explorer\Apache-2.0.txt"

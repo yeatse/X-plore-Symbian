@@ -17,7 +17,7 @@
 #include <Lang.h>
 
 #ifdef XPLORE_SMB7Z
-const int VERSION_HI = 1, VERSION_LO = 66;
+const int VERSION_HI = 1, VERSION_LO = 67;
 #else
 const int VERSION_HI = 1, VERSION_LO = 65;
 #endif
@@ -29,7 +29,11 @@ const char VERSION_BUILD = 0;
 
 //----------------------------
 
+#ifdef XPLORE_SMB7Z
+extern const wchar app_name[] = L"XP Files";
+#else
 extern const wchar app_name[] = L"X-plore";
+#endif
 
 //----------------------------
 

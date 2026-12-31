@@ -1,0 +1,10 @@
+XP Files - unofficial file manager for Symbian
+Published by yeatse, https://github.com/yeatse/xp-files
+
+This is a modified version of X-plore for Symbian,
+Copyright (c) Lonely Cat Games. It is not made, supported
+or endorsed by Lonely Cat Games.
+
+Licensed under the Apache License, Version 2.0, see
+Apache-2.0.txt. It contains libsmb2 (LGPL 2.1 or later) and
+code of 7-Zip. Use at your own risk.

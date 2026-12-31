@@ -1,3 +1,17 @@
+# XP Files
+
+XP Files is an unofficial file manager for Symbian^3, Anna and Belle, published
+by yeatse. It is a modified version of X-plore for Symbian by Lonely Cat Games,
+which does not make, support or endorse it. The main changes are SMB drives, 7z
+archives, and an interface and video player adapted to Symbian^3.
+
+Download it from the [releases](https://github.com/yeatse/xp-files/releases). The
+packages are unsigned.
+
+The code is under the [Apache License 2.0](LICENSE). The projects in `S60v3` and
+`Belle` build XP Files. The other projects still build X-plore. The text of the
+original project follows.
+
 X-plore for Symbian
 
 ![X-plore app on Symbian phone small screen](https://www.lonelycatgames.com/wp-content/uploads/x-plore/symbian-shot2.jpg)
@@ -21,30 +35,30 @@ UIDs and signing certificate are different from original X-plore, so it should n
 
 ## SMB drives and 7z archives on S60 3rd Edition
 
-The project in `S60v3` builds X-plore 1.66 for S60 3rd Edition and later with an
+The project in `S60v3` builds XP Files 1.67 for S60 3rd Edition and later with an
 SMB drive and 7z support. It uses the open-source UID `0xA000B86E` and updates
-installations with that UID. It needs only libraries that every S60 3rd Edition
-ROM has, not Open C. The Visual Studio and Series 80 projects keep their
-existing features.
+installations with that UID, including earlier releases named X-plore. It needs
+only libraries that every S60 3rd Edition ROM has, not Open C. The Visual Studio
+and Series 80 projects keep their existing features.
 
 - Choose **Menu → Tools → Mount SMB drive**. Enter `host/share` for guest access
   or `user@host/share` for a password prompt. An optional domain and custom TCP
   port are supported, for example `smb://WORKGROUP;user@192.168.1.5:445/Docs`.
-  Instead of the IP address, `host` can be the computer name. X-plore asks the
+  Instead of the IP address, `host` can be the computer name. XP Files asks the
   local network for it by NetBIOS, LLMNR and mDNS, and then the DNS server.
 - The last successful address and its password are filled in the next time.
   Turn on **Tools → Configuration → Mount SMB drive at startup** to connect by
-  itself when X-plore starts, with the same access point. All of this is saved
+  itself when XP Files starts, with the same access point. All of this is saved
   in the app's private `Explorer/smb.txt`. The password is only scrambled there,
   not encrypted, so anyone who can read that folder, for example on a memory
   card, can recover it.
-- One SMB2/3 share appears as **S:** inside X-plore, or a free letter below S
+- One SMB2/3 share appears as **S:** inside XP Files, or a free letter below S
   down to G. Browse, preview, copy in either direction or open files and
   archives there. Use **Tools → Unmount SMB drive** to disconnect. The mount
   lasts until unmounted or the app exits.
 - Other Symbian apps cannot access this drive. For them, and to play sound and
-  video, X-plore copies the file to a temporary folder. The copy is deleted when
-  the player closes or when you return to X-plore.
+  video, XP Files copies the file to a temporary folder. The copy is deleted when
+  the player closes or when you return to XP Files.
 - The transport uses IPv4, SMB 2.0.2 to 3.1.1 and NTLMSSP. While the server does
   not answer, a window counts the seconds and lets you cancel. After a lost
   connection the drive connects again when you use it next, and reading a file
@@ -56,13 +70,13 @@ existing features.
   selection. Keep the `.7z` suffix. The writer uses independent LZMA streams
   and supports empty files and directories. The reader also handles solid
   LZMA2 archives, encrypted archives, for which it asks for the password, and
-  split ones, which you open with the part `.7z.001`. X-plore does not create
+  split ones, which you open with the part `.7z.001`. XP Files does not create
   encrypted or split archives. The 64 MiB heap limits the dictionary, and whole
   blocks with the BCJ2 filter, which must not be encrypted as well. Archives and
   files must be smaller than 2 GiB.
   The filename limit is 255 UTF-16 code units per relative path. Glyph display
-  follows X-plore's normal font settings.
-- The new texts are translated into all 26 languages of X-plore. They are in
+  follows XP Files' normal font settings.
+- The new texts are translated into all 26 languages of XP Files. They are in
   `S60v3/Lang` and get appended to `LcgApps/Lang/Explorer` for this build only.
 
 ### Building the SIS
@@ -93,13 +107,13 @@ directories for the guest drives. `SHARE` is the host directory exported by
 your SMB server.
 
 1. Run `python3 S60v3/tests/roundtrip.py prepare E_ROOT SHARE`.
-2. In X-plore, mount the share and copy `E:\Roundtrip\upload.bin` to its root.
+2. In XP Files, mount the share and copy `E:\Roundtrip\upload.bin` to its root.
    Use **Copy to 7z** on the local `Roundtrip` directory and save
    `Roundtrip.7z` at the share root.
 3. Open the share's `solid.7z` and extract the archive root to D:.
 4. Run `python3 S60v3/tests/roundtrip.py verify E_ROOT SHARE D_ROOT`. It checks
    the upload, the extracted directory tree and the archive generated by
-   X-plore, including the Unicode path, empty file and empty directory.
+   XP Files, including the Unicode path, empty file and empty directory.
 
 ## Symbian^3 and Belle
 
@@ -107,7 +121,7 @@ The project in `Belle` builds the same application, with the SMB and 7z support
 described above, for Symbian^3, Anna and Belle phones.
 
 - All text fields support split view input. While the on-screen keyboard is
-  open, X-plore uses the part of the screen above it and keeps the edited field
+  open, XP Files uses the part of the screen above it and keeps the edited field
   or line visible.
 - The code is compiled for the ARM1176 CPU of these phones (ARMv6 with VFP).
   The options are in `Belle/sbs/arm1176.xml`, because SBS ignores `OPTION GCCE`

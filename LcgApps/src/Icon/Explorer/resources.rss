@@ -29,10 +29,16 @@ RESOURCE MENU_BAR r_menubar { }
 
 #include <appinfo.rh>
 
+#ifdef XPLORE_SMB7Z
+#define APP_CAPTION "XP Files"
+#else
+#define APP_CAPTION "X-plore"
+#endif
+
 RESOURCE LOCALISABLE_APP_INFO {
-   short_caption = "X-plore";
+   short_caption = APP_CAPTION;
    caption_and_icon = CAPTION_AND_ICON_INFO {
-      caption = "X-plore";
+      caption = APP_CAPTION;
       number_of_icons = 1;
 	   icon_file = "\\resource\\apps\\Xplore.mif";
 	};

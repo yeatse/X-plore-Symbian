@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prepare the two pinned C libraries and X-plore's resource pack before building."""
 from pathlib import Path
+import re
 import subprocess
 import zipfile
 
@@ -42,5 +43,6 @@ with zipfile.ZipFile(root / "LcgApps/Explorer/Data.dta") as src, \
             lines = data.decode("utf-16").splitlines()
             lines.extend(english[len(lines):])
             lines.extend(extra.read_text(encoding="utf-8").splitlines())
+            lines = [re.sub("X-?[Pp]lore", "XP Files", line) for line in lines]
             data = b"\xff\xfe" + ("\r\n".join(lines) + "\r\n").encode("utf-16-le")
         out.writestr("Lang/" + lang.name, data)
