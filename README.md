@@ -1,3 +1,18 @@
+# XP Files
+
+XP Files is an unofficial file manager for Symbian^3, Anna and Belle, published
+by yeatse. It is a modified version of X-plore for Symbian by Lonely Cat Games,
+which does not make, support or endorse it. The main changes are SMB drives, 7z
+archives, and an interface and video player adapted to Symbian^3.
+
+- **Download**: [releases](https://github.com/yeatse/xp-files/releases). The
+  packages are unsigned.
+- **Source and build steps**: branch
+  [`belle-smb-7z`](https://github.com/yeatse/xp-files/tree/belle-smb-7z).
+
+The code is under the [Apache License 2.0](LICENSE). This branch has the code of
+X-plore, which XP Files is based on. The text of the original project follows.
+
 X-plore for Symbian
 
 ![X-plore app on Symbian phone small screen](https://www.lonelycatgames.com/wp-content/uploads/x-plore/symbian-shot2.jpg)
